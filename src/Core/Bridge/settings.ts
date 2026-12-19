@@ -70,8 +70,28 @@ export interface SettingsReply {
   untaggedLabel: string;
   rev: string;
   display: DisplaySettings;
+  /**
+   * How Ze-Notes' own table draws itself, read-only. These are Zotero-wide preferences, not
+   * this collection's settings, so PUT never takes them. Since API 9.
+   */
+  appearance: Appearance;
   /** Exactly what is stored, for anyone who needs to see through the translation. */
   raw: Record<string, unknown>;
+}
+
+/** The table's look as `Table.tsx` reads it: the tag-column header affixes and the colour. */
+export interface Appearance {
+  columnPrefix: string;
+  columnSuffix: string;
+  tableBackground: string;
+}
+
+function appearanceOf(): Appearance {
+  return {
+    columnPrefix: String(ZPrefs.get("column-prefix", "") ?? ""),
+    columnSuffix: String(ZPrefs.get("column-suffix", "") ?? ""),
+    tableBackground: String(ZPrefs.get("notes-bg-color", "#ffffff") ?? "#ffffff"),
+  };
 }
 
 function parseJson(raw: unknown, fallback: unknown): unknown {
@@ -289,6 +309,7 @@ export async function readSettings(collection: any): Promise<SettingsReply> {
       columnWidths,
       allColumnsWidth,
     },
+    appearance: appearanceOf(),
     raw: { ...raw, "column-width": widthsRaw } as Record<string, unknown>,
   };
 }

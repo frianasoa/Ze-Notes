@@ -29,6 +29,24 @@ export interface RouteContext {
 }
 
 /**
+ * New notes made in the last few minutes, by the `requestId` the page sent with them. A page
+ * cannot tell a POST that never arrived from one whose reply was lost, so it sends the same id
+ * when Add is pressed again, and this answers with the note already made rather than making a
+ * second row. Memory only: nothing is stored in the library, and a restart forgets it, which is
+ * fine for a window measured in seconds. Bounded, oldest out first.
+ */
+const NOTE_REQUEST_TTL_MS = 10 * 60 * 1000;
+const NOTE_REQUEST_MAX = 200;
+const recentNotes = new Map<string, { key: string; dateModified: string; row: boolean; at: number }>();
+
+function rememberNote(requestId: string, key: string, dateModified: string, row: boolean): void {
+  const now = Date.now();
+  for (const [id, entry] of recentNotes) if (now - entry.at >= NOTE_REQUEST_TTL_MS) recentNotes.delete(id);
+  while (recentNotes.size >= NOTE_REQUEST_MAX) recentNotes.delete(recentNotes.keys().next().value as string);
+  recentNotes.set(requestId, { key, dateModified, row, at: now });
+}
+
+/**
  * The user library's own Zotero URI, or `null` when this Zotero will not say.
  *
  * `http://zotero.org/users/12345` when this Zotero syncs, and
@@ -355,13 +373,16 @@ const Routes = {
         // `GET …/items/:key/attachments`; 5 keys the untagged column's colours `""` like
         // every other mention of it, instead of under the renameable label; 6 adds
         // `userLibraryUri`; 7 adds `/capabilities` and the command routes; 8 adds
-        // `POST …/collections/:key/notes`, which is how a new row is made. A client that only
+        // `POST …/collections/:key/notes`, which is how a new row is made; 9 adds `appearance`
+        // (column prefix/suffix, table colour) to the settings reply. A client that only
         // knows an earlier number keeps working: it simply never offers what it has not heard
         // of, and a write it sends under the old label key is still understood.
         // `can.files` (no version): `GET …/attachments/:key/file`. A bridge without the route
         // never lists the key. `creates` (no version either) names what this bridge can make
-        // from a page's JSON; absent means nothing.
-        bridgeApi: 8,
+        // from a page's JSON; absent means nothing. `requestId` on a new note (no version: a
+        // client sends it either way, and an older bridge ignores it) makes a repeat of the
+        // same Add answer with the note already made.
+        bridgeApi: 9,
         creates: ["annotations"],
         userLibraryUri: userLibraryUri(),
         bootId: ctx.bootId,
@@ -699,8 +720,21 @@ const Routes = {
     const html = typeof parsed?.html === "string" ? parsed.html : null;
     const column = typeof parsed?.column === "string" ? parsed.column : "";
     const itemKey = typeof parsed?.itemKey === "string" ? parsed.itemKey : "";
+    const requestId =
+      typeof parsed?.requestId === "string" && parsed.requestId.length <= 64 ? parsed.requestId : "";
     if (html === null || html.trim() === "") {
       return sendError(response, 400, "bad_request", "html is required", origin);
+    }
+
+    // The same Add sent again after its reply was lost: answer with the note it already made.
+    const made = requestId ? recentNotes.get(requestId) : undefined;
+    if (made && Date.now() - made.at < NOTE_REQUEST_TTL_MS) {
+      return sendJson(
+        response,
+        200,
+        { created: false, key: made.key, dateModified: made.dateModified, row: made.row },
+        origin,
+      );
     }
 
     const note: any = new Zotero.Item("note");
@@ -721,6 +755,7 @@ const Routes = {
     await note.saveTx();
 
     const created: any = Zotero.Items.get(note.id);
+    if (requestId) rememberNote(requestId, created.key, created.dateModified, itemKey === "");
     sendJson(
       response,
       200,

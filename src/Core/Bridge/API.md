@@ -6,7 +6,7 @@
 > cannot do this: it drops browser requests and sends CORS headers only for Zotero's
 > bookmarklet origin. This file is the contract Clew is built against.
 
-- **API version:** 8 (`bridgeApi` in `/status`)
+- **API version:** 9 (`bridgeApi` in `/status`)
 - **Implementation:** `src/Core/Bridge/`
 - **Milestone 1** is everything under "Routes". **Milestone 2** is designed at the end and
   not implemented; those routes answer `404 not_implemented` today.
@@ -158,7 +158,7 @@ address a group library; the default is the user library.
 
 ```json
 { "plugin": "ze-notes", "pluginVersion": "1.2.0", "zoteroVersion": "9.0.6",
-  "bridgeApi": 8, "userLibraryUri": "http://zotero.org/users/local/AbCdEfGh",
+  "bridgeApi": 9, "userLibraryUri": "http://zotero.org/users/local/AbCdEfGh",
   "bootId": "MHMsg1tFscuv", "seq": 0,
   "can": { "read": true, "arrange": true, "write": false, "ai": false, "files": false },
   "creates": ["annotations"],
@@ -197,13 +197,13 @@ written by another program without it carries the citation's data but no link, a
 ask which item was meant. It names a library rather than a person — no username, no key
 material, and nothing that is not already inside every `.docx` Zotero itself writes.
 
-`bridgeApi` is **8**. Version 2 added the two image routes; version 3 added
+`bridgeApi` is **9**. Version 2 added the two image routes; version 3 added
 `DELETE …/notes/:key` and `PATCH …/annotations/:key`; version 4 added `columnWidths` /
 `allColumnsWidth` to the settings contract and `GET …/items/:key/attachments`; version 5
 keys the untagged column `""` in `columnColors` and `columnTextColors` as well, so every
 mention of that column on the wire now agrees; version 6 adds `userLibraryUri`; version 7 adds
 `/capabilities` and the command routes; version 8 adds `POST …/collections/:key/notes`, which is
-how a new row is made. A client
+how a new row is made; version 9 adds `appearance` to the settings reply. A client
 written against an earlier version keeps working unchanged — it simply never offers what it has
 not heard of.
 
@@ -247,6 +247,7 @@ own menus read, normalised.
     "columnWidths": { "Objectives": 320, "": 180 },
     "allColumnsWidth": null
   },
+  "appearance": { "columnPrefix": "[[", "columnSuffix": "]]", "tableBackground": "#ffffff" },
   "raw": { "hide-key": "[\"Methodology\",\"Untagged\"]", "row-hide-key": "[\"1234\"]" },
   "redacted": [] }
 ```
@@ -287,6 +288,13 @@ same stored row; if a map somehow carries both, `""` wins.
 
 `rev` is a hash of the stored values, including the column widths. Send it back as `ifRev`
 on a write to be told rather than silently overwrite a change made in Ze-Notes meanwhile.
+
+**`appearance`, since API 9.** How Ze-Notes' own table draws itself: `columnPrefix` and
+`columnSuffix` wrap a **tag** column's header (`column-prefix` / `column-suffix`, as
+`Table.tsx` reads them; metadata columns stay bare), and `tableBackground` is the colour behind
+a column with none of its own (`notes-bg-color`). These are Zotero-wide preferences, not this
+collection's settings, so they are read-only: `PUT` takes only `display` fields and never
+writes them. They are not part of `rev`.
 
 ### `PUT /ze-notes/v1/collections/:key/settings` — write
 
@@ -434,6 +442,13 @@ whichever column its tags name; this route is how one gets made.
 ```
 
 `row` is true when a new row was made rather than a note inside an existing one.
+
+**`requestId` (optional, up to 64 characters).** A page cannot tell a POST that never arrived
+from one whose reply was lost, so pressing Add again could make a second row. A client makes one
+id per Add and sends the same id when it retries that Add. The bridge remembers the ids of notes
+it made in the last ten minutes, in memory only (a restart forgets them), and answers a repeat
+with the note already made and `"created": false`, making nothing. No version: an older bridge
+ignores the field, so a client may always send it.
 
 **Why not `PUT …/cells`.** That route means "this cell should say this", so it *replaces* the
 note already there. An answer from a command is never a replacement for something somebody
