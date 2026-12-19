@@ -22,7 +22,9 @@ import Garbage from "../Garbage";
 import MainMenu from "../../Ui/MainMenu";
 import { createXULElement } from "../../globals";
 import { addBatchMenus, forCollection, forSelection, removeBatchMenus } from "./batch";
-import { defaultChoice, layout, passChoiceOf, rememberChoice, setWindowMode, windowMode } from "./choice";
+import { defaultChoice, layout, passChoiceOf, rememberChoice, setWindowMode, usedSettings, windowMode } from "./choice";
+import { forget, globalHistory, historyOf, recordUse } from "./history";
+import type { HistoryEntry, UsedSettings } from "./history";
 import { closeHost, showTab } from "./host";
 import type { FormChoice, WindowMode } from "./choice";
 import { passFor } from "./pass";
@@ -58,7 +60,7 @@ export interface ReadingController {
   layout: typeof layout;
   /** The AIs that can be used, with what each runs, and the ones that cannot, with why. */
   providers(): Promise<{
-    usable: Array<{ id: string; label: string; detail: string }>;
+    usable: Array<{ id: string; label: string; detail: string; claude: boolean }>;
     notUsable: NotUsable[];
   }>;
   /** Ze-Notes' settings, where an API key, a model or a Custom AI is set. */
@@ -88,16 +90,23 @@ export interface ReadingController {
   remove(id: string, indexes: number[]): Promise<EditResult[]>;
   /** Scrolls the PDF to a proposal: its highlight when saved, else its place on the page. */
   goTo(id: string, index: number): Promise<void>;
-  /** The saved settings, any PDF's to use. */
+  /** The pinned settings, offered in every Reading pass window. */
   presets(): Promise<Preset[]>;
   savePreset(preset: Omit<Preset, "saved">): Promise<Preset>;
   deletePreset(name: string): Promise<void>;
+  /** The settings used before: for this selection (newest first), and anywhere. */
+  history(): Promise<{ here: HistoryEntry[]; anywhere: HistoryEntry[] }>;
+  /** Forgets one entry, of this selection's list or of the list of anywhere. */
+  forgetHistory(entry: UsedSettings, anywhere: boolean): Promise<void>;
 }
 
 function controllerFor(reader: any): ReadingController {
   const attachment = reader._item;
   const libraryID: number = attachment.libraryID;
+  /** This PDF, as the settings used on it are kept (`history.ts`). */
+  const scope = `pdf:${libraryID}/${attachment.key}`;
   const parent = attachment?.parentItem;
+  const pdfTitle = String(parent?.getField?.("title") || attachment?.getField?.("title") || "PDF");
   let ais: ReadingAi[] = [];
   /** The pass on screen, as last kept. */
   let current: KeptRun | null = null;
@@ -126,7 +135,7 @@ function controllerFor(reader: any): ReadingController {
   }
 
   return {
-    title: String(parent?.getField?.("title") || attachment?.getField?.("title") || "PDF"),
+    title: pdfTitle,
     defaults: defaultChoice(),
     windowMode: windowMode(),
     setWindowMode,
@@ -135,7 +144,7 @@ function controllerFor(reader: any): ReadingController {
       const found = await readingAis();
       ais = found.usable;
       return {
-        usable: found.usable.map(({ id, label, detail }) => ({ id, label, detail })),
+        usable: found.usable.map(({ id, label, detail, claude }) => ({ id, label, detail, claude: Boolean(claude) })),
         notUsable: found.notUsable,
       };
     },
@@ -166,6 +175,7 @@ function controllerFor(reader: any): ReadingController {
       const ai = ais.find((a) => a.id === choice.provider);
       if (!ai) throw new Error("Choose an AI first.");
       rememberChoice(choice);
+      await recordUse([scope], pdfTitle, usedSettings(choice, ai, false));
       // Added by `passFor` before anything is shown, so even a window closed at once loses nothing.
       current = await passFor(reader, ai, passChoiceOf(choice), onProgress);
       return opened(current);
@@ -269,6 +279,10 @@ function controllerFor(reader: any): ReadingController {
       // A window on its own would be left behind Zotero; one kept in front stays in sight anyway.
       if (windowMode() === "normal") Zotero.getMainWindow().focus();
     },
+    async history() {
+      return { here: await historyOf(scope), anywhere: await globalHistory() };
+    },
+    forgetHistory: (entry, anywhere) => forget(anywhere ? null : scope, entry),
     presets: listPresets,
     savePreset,
     deletePreset,

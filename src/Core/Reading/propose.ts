@@ -43,7 +43,7 @@ export function newKey(): string {
 export async function runPass(options: {
   pages: ReadPage[];
   /** One request to the chosen AI: a system prompt and a message, the answer as text. */
-  ask(system: string, user: string): Promise<string>;
+  ask(system: string, user: string, part: Chunk): Promise<string>;
   instruction: string;
   columns: string[];
   /** What a comment holds besides the summary, and its language. */
@@ -64,7 +64,7 @@ export async function runPass(options: {
     const part = queue.shift()!;
     let answer: string;
     try {
-      answer = await options.ask(system, userMessage(options.instruction, options.columns, part));
+      answer = await options.ask(system, userMessage(options.instruction, options.columns, part), part);
     } catch (e) {
       // A provider's refusal (a rejected key, a rate limit) is not helped by asking in halves.
       result.problems.push(`${where(part)}: ${String((e as Error)?.message ?? e)}`);

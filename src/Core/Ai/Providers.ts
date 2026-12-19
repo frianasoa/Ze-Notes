@@ -163,12 +163,22 @@ const Providers = {
     return apikey;
   },
 
-  async request(config: zty.AiProviderConfig, params: { system: string; usercontents: string[] }): Promise<string[]> {
+  /**
+   * One request. `model` stands in for the one in the settings, and `extra` adds to (or replaces)
+   * fields of the provider's payload: the reading pass's thinking settings for Claude.
+   */
+  async request(
+    config: zty.AiProviderConfig,
+    params: { system: string; usercontents: string[]; model?: string; extra?: Record<string, unknown> },
+  ): Promise<string[]> {
     const apikey = await Providers.apikey(config);
-    const model = ZPrefs.get(config.modelpref, config.defaultmodel);
+    const model = params.model || ZPrefs.get(config.modelpref, config.defaultmodel);
     const maxtoken = config.maxtokenpref ? parseInt(ZPrefs.get(config.maxtokenpref, "0")) : 0;
 
-    const payload = config.payload({ model, system: params.system, usercontents: params.usercontents, maxtoken });
+    const payload = {
+      ...(config.payload({ model, system: params.system, usercontents: params.usercontents, maxtoken }) as object),
+      ...params.extra,
+    };
     const options = {
       method: "POST",
       headers: config.headers(apikey),

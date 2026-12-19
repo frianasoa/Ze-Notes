@@ -15,9 +15,13 @@ import { createXULElement } from "../../globals";
 import { readingAis } from "./ai";
 import type { NotUsable, ReadingAi } from "./ai";
 import { showReader, withReader } from "./background";
-import { defaultChoice, layout, passChoiceOf, rememberChoice } from "./choice";
+import { defaultChoice, layout, passChoiceOf, rememberChoice, usedSettings } from "./choice";
 import { showTab } from "./host";
 import type { FormChoice } from "./choice";
+import { forget, globalHistory, historyOf, recordUse } from "./history";
+import type { HistoryEntry, UsedSettings } from "./history";
+import { asSendMode, cancelJob, checkJob, discardJob, listJobs, submitJob } from "./jobs";
+import type { BatchJob } from "./jobs";
 import { passFor } from "./pass";
 import { deletePreset, listPresets, savePreset } from "./presets";
 import type { Preset } from "./presets";
@@ -51,26 +55,48 @@ export interface BatchController {
   /** The papers ticked when this collection (or selection) was last open here; null the first time. */
   ticked(): Promise<number[] | null>;
   rememberTicked(itemIDs: number[]): Promise<void>;
-  providers(): Promise<{ usable: Array<{ id: string; label: string; detail: string }>; notUsable: NotUsable[] }>;
+  providers(): Promise<{
+    usable: Array<{ id: string; label: string; detail: string; claude: boolean; batch: boolean }>;
+    notUsable: NotUsable[];
+  }>;
   openSettings(): void;
   /**
    * Reads the papers one by one. `onPaper` is told as each starts and ends; `shouldStop` is asked
    * between papers, so Stop lets the paper in hand finish rather than throwing its cost away.
+   *
+   * With an AI that has a batch API (Claude, OpenAI, Gemini) and `batchApi`, the papers are read and sent as batches instead (`jobs.ts`), one per
+   * paper or one for all (`batchSend`); each paper sent is told with `waiting`, and the job returned.
    */
   run(
     choice: FormChoice,
     itemIDs: number[],
     hooks: {
       onProgress(itemID: number, message: string): void;
-      onPaper(itemID: number, outcome: { ok: boolean; message: string; row?: PaperRow }): void;
+      onPaper(itemID: number, outcome: { ok: boolean; message: string; row?: PaperRow; waiting?: boolean }): void;
       shouldStop(): boolean;
     },
-  ): Promise<void>;
+  ): Promise<BatchJob | null>;
+  /** The Claude batches still waiting to be read, from any collection. */
+  jobs(): Promise<BatchJob[]>;
+  /** Asks how far a batch has got, and reads its answers once it has ended; null when done with. */
+  checkJob(
+    id: string,
+    hooks: {
+      onProgress(itemID: number, message: string): void;
+      onPaper(itemID: number, outcome: { ok: boolean; message: string; row?: PaperRow }): void;
+    },
+  ): Promise<BatchJob | null>;
+  cancelJob(id: string): Promise<BatchJob | null>;
+  discardJob(id: string): Promise<void>;
   review(itemID: number): Promise<void>;
-  /** The saved settings, shared with every PDF's reading window. */
+  /** The pinned settings, offered in every Reading pass window. */
   presets(): Promise<Preset[]>;
   savePreset(preset: Omit<Preset, "saved">): Promise<Preset>;
   deletePreset(name: string): Promise<void>;
+  /** The settings used before: for this selection (newest first), and anywhere. */
+  history(): Promise<{ here: HistoryEntry[]; anywhere: HistoryEntry[] }>;
+  /** Forgets one entry, of this selection's list or of the list of anywhere. */
+  forgetHistory(entry: UsedSettings, anywhere: boolean): Promise<void>;
 }
 
 function labelOf(item: any): string {
@@ -187,7 +213,12 @@ let openReading: OpenReading = () => undefined;
  */
 const tickedKey = (scope: string): string => `reading-batch/${scope}`;
 
-function controllerFor(title: string, scope: string, items: any[]): BatchController {
+/**
+ * `scope` names the selection, for its ticks and its settings; `inherit` the selections that also
+ * keep the settings used here: each collection of several opened together, so each can be run on
+ * its own with them later.
+ */
+function controllerFor(title: string, scope: string, inherit: string[], items: any[]): BatchController {
   let ais: ReadingAi[] = [];
   const byID = new Map(items.map((i) => [i.id as number, i]));
   const byKey = new Map(items.map((i) => [`${i.libraryID}/${i.key}`, i.id as number]));
@@ -228,7 +259,16 @@ function controllerFor(title: string, scope: string, items: any[]): BatchControl
     async providers() {
       const found = await readingAis();
       ais = found.usable;
-      return { usable: found.usable.map(({ id, label, detail }) => ({ id, label, detail })), notUsable: found.notUsable };
+      return {
+        usable: found.usable.map(({ id, label, detail, claude, batch }) => ({
+          id,
+          label,
+          detail,
+          claude: Boolean(claude),
+          batch: Boolean(batch),
+        })),
+        notUsable: found.notUsable,
+      };
     },
     openSettings() {
       (Zotero.Utilities as any).Internal.openPreferences(Config.id);
@@ -237,7 +277,37 @@ function controllerFor(title: string, scope: string, items: any[]): BatchControl
       const ai = ais.find((a) => a.id === choice.provider);
       if (!ai) throw new Error("Choose an AI first.");
       rememberChoice(choice);
+      await recordUse([scope, ...inherit], title, usedSettings(choice, ai, true));
       const passChoice = passChoiceOf(choice);
+
+      if (ai.batch && choice.batchApi) {
+        const papers: Array<{ itemID: number; attachmentID: number; label: string }> = [];
+        for (const itemID of itemIDs) {
+          const item = byID.get(itemID);
+          if (!item) continue;
+          const row = await rowFor(item);
+          if (row.attachmentID) papers.push({ itemID, attachmentID: row.attachmentID, label: row.label });
+          else hooks.onPaper(itemID, { ok: false, message: row.why ?? "no PDF", row });
+        }
+        return submitJob({
+          title,
+          provider: ai.id,
+          ai: `${ai.label} (${ai.detail})`,
+          model: ai.model ?? ai.detail,
+          choice: passChoice,
+          mode: asSendMode(choice.batchSend),
+          papers,
+          onProgress: hooks.onProgress,
+          onSent: (itemID, parts) =>
+            hooks.onPaper(itemID, {
+              ok: true,
+              waiting: true,
+              message: `sent to ${ai.label}'s batch API (${parts} part${parts === 1 ? "" : "s"}), waiting for the answers`,
+            }),
+          onSkipped: (itemID, why) => hooks.onPaper(itemID, { ok: false, message: why }),
+          shouldStop: hooks.shouldStop,
+        });
+      }
 
       for (const itemID of itemIDs) {
         if (hooks.shouldStop()) break;
@@ -264,7 +334,21 @@ function controllerFor(title: string, scope: string, items: any[]): BatchControl
           hooks.onPaper(itemID, { ok: false, message: String((e as Error)?.message ?? e) });
         }
       }
+      return null;
     },
+    jobs: listJobs,
+    checkJob(id, hooks) {
+      return checkJob(id, {
+        onProgress: hooks.onProgress,
+        async onPaper(itemID, outcome) {
+          // A paper of another collection's batch has no row here; the outcome is told all the same.
+          const item = byID.get(itemID) ?? (Zotero.Items.get(itemID) as any);
+          hooks.onPaper(itemID, { ...outcome, row: item ? await rowFor(item) : undefined });
+        },
+      });
+    },
+    cancelJob,
+    discardJob,
     async review(itemID) {
       const item = byID.get(itemID);
       const row = item ? await rowFor(item) : null;
@@ -276,6 +360,10 @@ function controllerFor(title: string, scope: string, items: any[]): BatchControl
     presets: listPresets,
     savePreset,
     deletePreset,
+    async history() {
+      return { here: await historyOf(scope), anywhere: await globalHistory() };
+    },
+    forgetHistory: (entry, anywhere) => forget(anywhere ? null : scope, entry),
   };
 }
 
@@ -284,14 +372,14 @@ function controllerFor(title: string, scope: string, items: any[]): BatchControl
  * same selection, brings its tab forward instead of opening a second. False when there was no
  * paper to list.
  */
-function openBatch(title: string, scope: string, items: any[]): boolean {
+function openBatch(title: string, scope: string, items: any[], inherit: string[] = []): boolean {
   const regular = items.filter((i) => i?.isRegularItem?.());
   if (regular.length === 0) return false;
   showTab({
     id: `batch:${scope}`,
     kind: "batch",
     title: `Papers: ${title}`,
-    controller: controllerFor(title, scope, regular),
+    controller: controllerFor(title, scope, inherit, regular),
   });
   return true;
 }
@@ -316,7 +404,9 @@ export function forCollection(win: any): boolean {
     .map((c) => `${c.libraryID}/${c.key}`)
     .sort()
     .join(",")}`;
-  return openBatch(collections.map((c) => String(c.name)).join(", "), scope, [...items.values()]);
+  // Opened together, the collections each keep the settings used, to be run on their own later.
+  const inherit = collections.length > 1 ? collections.map((c) => `collections:${c.libraryID}/${c.key}`) : [];
+  return openBatch(collections.map((c) => String(c.name)).join(", "), scope, [...items.values()], inherit);
 }
 
 /**

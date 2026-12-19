@@ -24,9 +24,18 @@
     <!-- Every setting in one fold, so the list of papers has the room. -->
     <details id="settings-acc" class="accordion">
     <summary><span class="label">Settings</span> <span id="settings-summary" class="muted"></span></summary>
+    <!-- Settings to use again (src/Core/Reading/history.ts, presets.ts): pinned, used here, used anywhere. -->
     <div id="presets-box" class="presets">
-      <p class="label">Saved settings</p>
+      <p class="label" title="Offered in every Reading pass window: every collection, every selection, every PDF. Pin the form's settings, or a set used before.">Pinned settings <span class="muted">(in every Reading pass window)</span></p>
       <ul id="presets"></ul>
+      <p class="label" title="The settings each Read used on these papers (for several collections opened together, also kept for each), newest first. The window opens with the newest.">Used here before</p>
+      <ul id="history-here"></ul>
+      <label class="switch small" title="Also lists the settings used in any other Reading pass window, with where. Hidden unless ticked, so it is not taken for this one's own.">
+        <input id="show-anywhere" type="checkbox" /> Show settings used elsewhere</label>
+      <div id="history-anywhere-box" hidden="hidden">
+        <p class="label">Used anywhere</p>
+        <ul id="history-anywhere"></ul>
+      </div>
     </div>
     <div id="no-provider" class="notice" hidden="hidden">
       <p>
@@ -46,6 +55,21 @@
         <button id="settings-small" type="button" class="link">Ze-Notes settings</button>
       </p>
     </fieldset>
+    <!-- Claude only (src/Core/Reading/claude.ts): shown while Claude is the AI chosen. -->
+    <fieldset id="claude-box" hidden="hidden">
+      <legend>Thinking <span class="muted">(Claude only)</span></legend>
+      <div id="thinking" class="choices" role="radiogroup" aria-label="Thinking"></div>
+    </fieldset>
+    <!-- Claude, OpenAI, Gemini (src/Core/Reading/batchapi.ts): shown while one of them is chosen. -->
+    <fieldset id="batch-box" hidden="hidden">
+      <legend>Batch API <span class="muted">(Claude, OpenAI, Gemini)</span></legend>
+      <label id="batch-api-label" class="switch"><input id="batch-api" type="checkbox" /> Send through <span id="batch-api-name">the provider's batch API</span> <span class="muted">(half price; answers within 24 hours)</span></label>
+      <div id="batch-send" class="choices batch-send" role="radiogroup" aria-label="Batch results" hidden="hidden"></div>
+    </fieldset>
+    <div id="ai-hint-box" hidden="hidden">
+      <p class="small"><button id="claude-hint-toggle" type="button" class="link">What do these mean?</button></p>
+      <div id="claude-hint" class="notice small claude-hint" hidden="hidden"></div>
+    </div>
     <label>Columns <span class="muted">(comma-separated; each becomes a tag, and so a column of the table)</span>
       <input id="columns" type="text" />
     </label>
@@ -65,8 +89,18 @@
       </div>
       <label class="inline">Writing language <input id="language" type="text" size="16" /></label>
     </fieldset>
-    <p class="small"><button id="save-preset" type="button" class="link">Save these settings for any PDF…</button></p>
+    <p class="small"><button id="save-preset" type="button" class="link">Pin these settings…</button></p>
     </details>
+  </section>
+
+  <!-- Claude batches still waiting to be read (src/Core/Reading/jobs.ts), from any collection. -->
+  <section id="jobs-box" hidden="hidden">
+    <h2>Sent to Claude's Batch API</h2>
+    <p class="muted small">
+      Their answers are read here when Claude has them (it is asked every minute while this window
+      is open), checked against the PDFs and kept as passes; then press Review on a paper.
+    </p>
+    <ul id="jobs" class="jobs"></ul>
   </section>
 
   <section>

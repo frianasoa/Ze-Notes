@@ -24,9 +24,18 @@
     <!-- Every setting in one fold, so the review below has the room; open while there is no pass yet. -->
     <details id="settings-acc" class="accordion">
     <summary><span class="label">Settings</span> <span id="settings-summary" class="muted"></span></summary>
+    <!-- Settings to use again (src/Core/Reading/history.ts, presets.ts): pinned, used here, used anywhere. -->
     <div id="presets-box" class="presets">
-      <p class="label">Saved settings</p>
+      <p class="label" title="Offered in every Reading pass window: every collection, every selection, every PDF. Pin the form's settings, or a set used before.">Pinned settings <span class="muted">(in every Reading pass window)</span></p>
       <ul id="presets"></ul>
+      <p class="label" title="The settings each Read used on this PDF, newest first. The window opens with the newest.">Used on this PDF before</p>
+      <ul id="history-here"></ul>
+      <label class="switch small" title="Also lists the settings used in any other Reading pass window, with where. Hidden unless ticked, so it is not taken for this one's own.">
+        <input id="show-anywhere" type="checkbox" /> Show settings used elsewhere</label>
+      <div id="history-anywhere-box" hidden="hidden">
+        <p class="label">Used anywhere</p>
+        <ul id="history-anywhere"></ul>
+      </div>
     </div>
     <div id="no-provider" class="notice" hidden="hidden">
       <p>
@@ -46,6 +55,13 @@
         <span id="not-usable-list"></span>
         <button id="settings-small" type="button" class="link">Ze-Notes settings</button>
       </p>
+    </fieldset>
+    <!-- Claude only (src/Core/Reading/claude.ts): shown while Claude is the AI chosen. -->
+    <fieldset id="claude-box" hidden="hidden">
+      <legend>Thinking <span class="muted">(Claude only)</span></legend>
+      <div id="thinking" class="choices" role="radiogroup" aria-label="Thinking"></div>
+      <p class="small"><button id="claude-hint-toggle" type="button" class="link">What do these mean?</button></p>
+      <div id="claude-hint" class="notice small claude-hint" hidden="hidden"></div>
     </fieldset>
     <label>Columns <span class="muted">(comma-separated; each becomes a tag, and so a column of the table)</span>
       <input id="columns" type="text" />
@@ -71,7 +87,7 @@
       <div id="window-mode" class="choices" role="radiogroup" aria-label="This window"></div>
       <p class="muted small">Takes effect the next time this window opens.</p>
     </fieldset>
-    <p class="small"><button id="save-preset" type="button" class="link">Save these settings for any PDF…</button></p>
+    <p class="small"><button id="save-preset" type="button" class="link">Pin these settings…</button></p>
     <p class="muted">
       The text of this PDF is sent to the AI you choose. Every quote it proposes is checked against
       the page, and one that is not in the PDF word for word is never saved. Nothing is saved
@@ -107,7 +123,7 @@
       <dl id="settings"></dl>
       <div class="actions">
         <button id="use-settings" type="button">Use these settings</button>
-        <button id="save-settings" type="button">Save them for any PDF…</button>
+        <button id="save-settings" type="button">Pin them…</button>
       </div>
     </div>
     <div class="toolbar">

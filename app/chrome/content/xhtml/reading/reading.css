@@ -79,6 +79,17 @@ label.switch { display: inline-flex; gap: 6px; align-items: center; margin: 0; f
 #settings dd.prompt { font-family: monospace; font-size: 0.92em; }
 .item-actions { display: flex; gap: 8px; margin-top: 6px; }
 li.deleted .state { color: #b4471a; }
+/* Claude's settings, in both windows, and the batches waiting in the batch window. */
+.claude-hint ul { margin: 4px 0 8px; padding-left: 18px; }
+.claude-hint dl { margin: 4px 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+.claude-hint dt { font-weight: 600; }
+.claude-hint dd { margin: 0; }
+#batch-api-label { margin-top: 8px; }
+.batch-send { margin: 4px 0 0 22px; }
+ul.jobs .job-settings { flex: 1 1 100%; font-size: 0.92em; }
+ul.jobs { list-style: none; padding: 0; margin: 0; }
+ul.jobs li { border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 6px; padding: 8px 12px; margin: 6px 0; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+ul.jobs .job-state { flex: 1 1 100%; }
 /* The batch window's list of papers. */
 table#papers { width: 100%; border-collapse: collapse; }
 table#papers th, table#papers td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid rgba(128, 128, 128, 0.25); }

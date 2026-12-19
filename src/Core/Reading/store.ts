@@ -15,6 +15,7 @@
  * saved from another window reads as saved.
  */
 import Prefs from "../Prefs";
+import type { Thinking } from "./claude";
 import type { CommentOptions, Proposal } from "./prompt";
 import type { Found } from "./propose";
 
@@ -36,6 +37,10 @@ export interface PassSettings {
   columns: string[];
   /** What the comments held besides the summary, and their language; absent on early passes. */
   comment?: CommentOptions;
+  /** Claude only: the level of thinking asked for; absent for the other AIs and on early passes. */
+  thinking?: Thinking;
+  /** Claude only: the Message Batches API batch it was answered in, when it was. */
+  batchId?: string;
   /** The system prompt sent with every part, word for word. */
   systemPrompt: string;
   /** How the paper was cut into requests, and how many passages each could propose. */

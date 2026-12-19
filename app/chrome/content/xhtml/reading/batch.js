@@ -33,6 +33,23 @@
   $("translation").checked = io.defaults.translation;
   const commentInputs = { language: $("language"), paraphrase: $("paraphrase"), translation: $("translation") };
   $("close").addEventListener("click", () => (host ? host.close() : window.close()));
+  // Thinking, for Claude only, and the Batch API, for Claude, OpenAI and Gemini: hidden until one
+  // of them is the AI chosen.
+  const claude = window.ZeReading.mountClaude(
+    {
+      box: $("claude-box"),
+      thinking: $("thinking"),
+      hint: $("claude-hint"),
+      hintToggle: $("claude-hint-toggle"),
+      batchInput: $("batch-api"),
+      batchLabel: $("batch-api-label"),
+      batchBox: $("batch-box"),
+      batchName: $("batch-api-name"),
+      hintBox: $("ai-hint-box"),
+      batchSend: $("batch-send"),
+    },
+    io.defaults,
+  );
 
   function el(tag, props, children) {
     const node = document.createElement(tag);
@@ -81,10 +98,12 @@
               provider ? provider.value() : io.defaults.provider,
             );
         $("provider").replaceChildren(...(provider ? [provider.box] : []));
+        claude.show(isClaude(), batchApiName());
         updateSettingsLine();
         $("not-usable").hidden = none || notUsable.length === 0;
         $("not-usable-list").textContent = `Not set up: ${notUsable.map((n) => `${n.label} (${n.why})`).join(", ")}. `;
         updateButtons();
+        restoreLastUsed();
       })
       .catch((e) => {
         $("no-provider").hidden = false;
@@ -105,6 +124,20 @@
   const say = (text) => {
     $("status").textContent = text;
   };
+  /** Each batch API's name, by the AI's id (src/Core/Reading/batchapi.ts). */
+  const BATCH_APIS = { claude: "Claude's Batch API", openai: "OpenAI's Batch API", gemini: "Gemini's Batch Mode" };
+  /** The batch API of the AI chosen, by name, or "" when it has none. */
+  function batchApiName() {
+    const ai = usableAis.find((u) => provider && u.id === provider.value());
+    return ai && ai.batch ? BATCH_APIS[ai.id] || `${ai.label}'s batch API` : "";
+  }
+  /** Whether the AI chosen is Claude, for which alone thinking is offered. */
+  function isClaude() {
+    const ai = usableAis.find((u) => provider && u.id === provider.value());
+    return Boolean(ai && ai.claude);
+  }
+  /** Whether Read sends a batch rather than asking paper by paper. */
+  const batchMode = () => Boolean(batchApiName()) && claude.batchApi();
   const form = {
     get() {
       const ai = usableAis.find((u) => provider && u.id === provider.value());
@@ -114,6 +147,10 @@
         columns: $("columns").value.split(",").map((c) => c.trim()).filter(Boolean),
         instruction: $("instruction").value.trim(),
         comment: window.ZeReading.commentOf(commentInputs),
+        ...(isClaude() ? { thinking: claude.thinking() } : {}),
+        ...(batchApiName()
+          ? { batchApi: claude.batchApi(), ...(claude.batchApi() ? { batchSend: claude.batchSend() } : {}) }
+          : {}),
       };
     },
     set(settings) {
@@ -124,11 +161,35 @@
         provider,
         usable: usableAis,
         say,
+        claude,
       });
+      claude.show(isClaude(), batchApiName());
       updateSettingsLine();
+      updateButtons();
     },
   };
-  window.ZeReading.mountPresets(io, { list: $("presets"), saveButton: $("save-preset"), form, say });
+  const presets = window.ZeReading.mountPresets(io, { list: $("presets"), saveButton: $("save-preset"), form, say });
+  // The settings used before, here and anywhere; the window opens with the newest used here.
+  const history = window.ZeReading.mountHistory(io, {
+    here: $("history-here"),
+    anywhere: $("history-anywhere"),
+    anywhereBox: $("history-anywhere-box"),
+    showAnywhere: $("show-anywhere"),
+    form,
+    pin: presets.saveAs,
+    say,
+  });
+  history.reload();
+  /** Puts the settings last used here into the form, once, when the AIs are known. */
+  let restored = false;
+  function restoreLastUsed() {
+    if (restored || !provider) return;
+    restored = true;
+    history.reload().then((h) => {
+      if (h && h.here[0] && !running) form.set(h.here[0]);
+    });
+  }
+
   window.ZeReading.rememberFolds(io, [[$("settings-acc"), "batch.settings"]]);
 
   /** The closed fold's one line: which AI, which columns, what a comment holds. */
@@ -138,12 +199,21 @@
       aiLabel: f.ai,
       columns: f.columns.join(", "),
       comment: f.comment,
+      extras: window.ZeReading.claudeExtras(isClaude(), claude, Boolean(batchApiName())),
     });
   }
   for (const id of ["columns", "instruction", "language", "paraphrase", "translation", "provider"]) {
     $(id).addEventListener("input", updateSettingsLine);
     $(id).addEventListener("change", updateSettingsLine);
   }
+  $("provider").addEventListener("change", () => {
+    claude.show(isClaude(), batchApiName());
+    updateButtons();
+  });
+  claude.onChange(() => {
+    updateSettingsLine();
+    updateButtons();
+  });
 
   // --- The papers -------------------------------------------------------------------------------
 
@@ -183,7 +253,8 @@
       `${pages} page${pages === 1 ? "" : "s"}` +
       (words ? `, ${k(words)} words` : "") +
       (unknown ? ` (+${unknown} paper${unknown === 1 ? "" : "s"} of unknown length)` : "") +
-      (high ? `, roughly ${k(low)} to ${k(high)} tokens of text sent` : "");
+      (high ? `, roughly ${k(low)} to ${k(high)} tokens of text sent` : "") +
+      (batchMode() ? ", at half price as a batch" : "");
   }
 
   /** The ticks, kept for this collection a moment after the last change. */
@@ -200,7 +271,11 @@
     const n = ticked().length;
     showEstimate(ticked());
     $("run").disabled = running || n === 0 || !provider;
-    $("run").textContent = n === 1 ? "Read 1 paper" : `Read ${n} papers`;
+    $("run").textContent = batchMode()
+      ? `Send ${n} paper${n === 1 ? "" : "s"} through ${batchApiName()}`
+      : n === 1
+        ? "Read 1 paper"
+        : `Read ${n} papers`;
     const eligible = [...rows.values()].filter((r) => !r.check.disabled);
     $("all").checked = eligible.length > 0 && eligible.every((r) => r.check.checked);
     $("all").disabled = running || eligible.length === 0;
@@ -308,76 +383,266 @@
       $("status").textContent = `The papers could not be listed: ${e && e.message ? e.message : e}`;
     });
 
-  // --- Reading, one by one ----------------------------------------------------------------------
+  // --- Reading, one by one, or as batches -----------------------------------------------------
+
+  /**
+   * A paper's outcome in its row: read (or sent, or not read), so unticked, and the ticks kept that
+   * way: reopening does not read it again. A paper of another collection's batch has no row here.
+   */
+  function showOutcome(itemID, outcome) {
+    const r = rows.get(itemID);
+    if (!r) return;
+    r.tr.classList.remove("working");
+    r.check.checked = false;
+    rememberTicksSoon();
+    if (outcome.row) {
+      // Counted here while the list was open, the words are not in the fresh row when
+      // Zotero's index still has none.
+      if (!(outcome.row.words > 0)) outcome.row.words = r.paper.words;
+      if (!(outcome.row.pages > 0)) outcome.row.pages = r.paper.pages;
+      r.paper = outcome.row;
+      showLast(r, outcome.row);
+    }
+    const text = outcome.waiting ? outcome.message : outcome.ok ? `Just now: ${outcome.message}` : `Not read: ${outcome.message}`;
+    r.lastCell.append(el("span", { className: `title ${outcome.waiting ? "muted" : outcome.ok ? "ok" : "failed"}`, textContent: text }));
+    updateButtons();
+  }
 
   $("stop").addEventListener("click", () => {
     stopAsked = true;
     $("stop").disabled = true;
-    $("stop").textContent = "Stopping after this paper…";
+    $("stop").textContent = !sending
+      ? "Stopping after this paper…"
+      : sending === "together"
+        ? "Stopping: nothing will be sent…"
+        : "Stopping: no more papers will be sent…";
   });
+
+  /** How the run under way sends batches ("paper" or "together"), or false when it asks directly. */
+  let sending = false;
 
   $("run").addEventListener("click", async () => {
     const chosen = ticked();
     if (chosen.length === 0 || !provider) return;
     running = true;
     stopAsked = false;
+    sending = batchMode() ? claude.batchSend() : false;
     $("stop").hidden = false;
     $("stop").disabled = false;
-    $("stop").textContent = "Stop after this paper";
+    $("stop").textContent = !sending
+      ? "Stop after this paper"
+      : sending === "together"
+        ? "Stop (nothing is sent)"
+        : "Stop (papers sent stay sent)";
     updateButtons();
     let done = 0;
     let failed = 0;
     try {
-      await io.run(
+      const job = await io.run(
         {
           provider: provider.value(),
           instruction: $("instruction").value.trim(),
           columns: $("columns").value,
           ...window.ZeReading.commentOf(commentInputs),
+          thinking: claude.thinking(),
+          batchApi: claude.batchApi(),
+          batchSend: claude.batchSend(),
         },
         chosen.map((r) => r.paper.itemID),
         {
           onProgress(itemID, message) {
             const r = rows.get(itemID);
             for (const other of rows.values()) other.tr.classList.toggle("working", other === r);
-            $("status").textContent = `Paper ${done + failed + 1} of ${chosen.length}, ${r ? r.paper.label : ""}: ${message}`;
+            const verb = sending ? "Preparing paper" : "Paper";
+            $("status").textContent = `${verb} ${done + failed + 1} of ${chosen.length}, ${r ? r.paper.label : ""}: ${message}`;
           },
           onPaper(itemID, outcome) {
-            const r = rows.get(itemID);
             if (outcome.ok) done += 1;
             else failed += 1;
-            if (!r) return;
-            r.tr.classList.remove("working");
-            // Read now, so unticked, and the ticks kept that way: reopening does not read it again.
-            r.check.checked = false;
-            rememberTicksSoon();
-            if (outcome.row) {
-              // Counted here while the list was open, the words are not in the fresh row when
-              // Zotero's index still has none.
-              if (!(outcome.row.words > 0)) outcome.row.words = r.paper.words;
-              if (!(outcome.row.pages > 0)) outcome.row.pages = r.paper.pages;
-              r.paper = outcome.row;
-              showLast(r, outcome.row);
-            }
-            r.lastCell.append(
-              el("span", { className: `title ${outcome.ok ? "ok" : "failed"}`, textContent: outcome.ok ? `Just now: ${outcome.message}` : `Not read: ${outcome.message}` }),
-            );
-            updateButtons();
+            showOutcome(itemID, outcome);
+            // Sent one by one, the sending is listed from its first paper on.
+            if (outcome.waiting) loadJobs();
           },
           shouldStop: () => stopAsked,
         },
       );
-      const stopped = stopAsked ? " Stopped as asked." : "";
-      $("status").textContent =
-        `Read ${done} paper${done === 1 ? "" : "s"}${failed ? `, ${failed} could not be read` : ""}.${stopped} ` +
-        "Press Review on a paper to look over its proposals and save them.";
+      if (sending) {
+        const n = job ? job.papers.length : 0;
+        const how = job && job.mode === "paper" ? ", one batch per paper" : "";
+        $("status").textContent = job
+          ? `Sent ${n} paper${n === 1 ? "" : "s"} through ${BATCH_APIS[job.provider] || "the batch API"} (${job.ai || job.model})${how}${failed ? `; ${failed} could not be sent` : ""}.` +
+            (stopAsked ? " Stopped as asked: the rest were not sent." : "") +
+            " The answers usually come within an hour, at most within 24 hours. They are read when this window, " +
+            "or any Reading pass window for papers, is open; you can close it meanwhile."
+          : stopAsked
+            ? "Stopped as asked: nothing was sent."
+            : "Nothing was sent: none of the ticked papers had text to read.";
+        loadJobs();
+      } else {
+        const stopped = stopAsked ? " Stopped as asked." : "";
+        $("status").textContent =
+          `Read ${done} paper${done === 1 ? "" : "s"}${failed ? `, ${failed} could not be read` : ""}.${stopped} ` +
+          "Press Review on a paper to look over its proposals and save them.";
+      }
     } catch (e) {
       $("status").textContent = `The reading pass stopped: ${e && e.message ? e.message : e}`;
     } finally {
+      history.reload();
       running = false;
+      sending = false;
       $("stop").hidden = true;
       for (const r of rows.values()) r.tr.classList.remove("working");
       updateButtons();
     }
   });
+
+  // --- Batches waiting for their answers ---------------------------------------------------------
+
+  /** The batches on show, by id, with their list item. */
+  const jobItems = new Map();
+  /**
+   * A sending's lines: what it is, the settings it keeps (whatever the form says now), and how far
+   * its batches have got.
+   */
+  function describe(job) {
+    const states = Object.values(job.batches || {});
+    const sum = (key) => states.reduce((n, b) => n + ((b.counts && b.counts[key]) || 0), 0);
+    const total = job.papers.reduce((n, p) => n + p.parts, 0);
+    const answered = sum("succeeded") + sum("errored") + sum("canceled") + sum("expired");
+    const status = states.every((b) => b.status === "ended")
+      ? "answered"
+      : states.some((b) => b.status === "canceling")
+        ? "being canceled"
+        : "being answered";
+    const read = job.papers.filter((p) => p.done).length;
+    const papers = `${job.papers.length} paper${job.papers.length === 1 ? "" : "s"}`;
+    const how = job.mode === "paper" ? "one batch per paper" : "one batch for all";
+    const c = job.choice || {};
+    const thinking = c.thinking && c.thinking !== "default" ? ` · thinking: ${c.thinking}` : "";
+    return {
+      title: `${job.title} · ${papers}, ${how} · sent ${new Date(job.created).toLocaleString()}`,
+      settings:
+        `${job.ai || `Claude (${job.model})`}${thinking} · ${(c.columns || []).join(", ")}` +
+        (c.comment ? ` · ${window.ZeReading.settingsLine({ aiLabel: "", columns: "", comment: c.comment })}` : ""),
+      instruction: c.instruction || "",
+      state:
+        `${status}: ${answered} of ${total} part${total === 1 ? "" : "s"} done` +
+        (sum("errored") ? `, ${sum("errored")} failed` : "") +
+        (sum("expired") ? `, ${sum("expired")} expired` : "") +
+        (sum("canceled") ? `, ${sum("canceled")} canceled` : "") +
+        (read ? ` · ${read} of ${job.papers.length} paper${job.papers.length === 1 ? "" : "s"} read` : ""),
+    };
+  }
+
+  function drawJob(job) {
+    let item = jobItems.get(job.id);
+    if (!item) {
+      const title = el("span");
+      const state = el("span", { className: "job-state muted" });
+      const check = el("button", { type: "button", textContent: "Check now" });
+      const cancel = el("button", {
+        type: "button",
+        textContent: "Cancel",
+        title: "Stops the parts not answered yet (not billed). Those already answered are billed, and read here as usual.",
+      });
+      const discard = el("button", {
+        type: "button",
+        className: "link",
+        textContent: "Forget",
+        title: "Cancels the batch if it is still running and forgets it here, without reading its answers. Parts already answered are billed all the same.",
+      });
+      check.addEventListener("click", () => checkJob(job.id));
+      cancel.addEventListener("click", async () => {
+        if (!window.confirm("Cancel the parts not answered yet? Those already answered are billed and will still be read.")) return;
+        try {
+          const updated = await io.cancelJob(job.id);
+          if (updated) drawJob(updated);
+        } catch (e) {
+          $("status").textContent = `Not canceled: ${e && e.message ? e.message : e}`;
+        }
+      });
+      discard.addEventListener("click", async () => {
+        if (!window.confirm("Forget this batch without reading its answers? Parts already answered are billed all the same.")) return;
+        try {
+          await io.discardJob(job.id);
+          dropJob(job.id);
+        } catch (e) {
+          $("status").textContent = `Not forgotten: ${e && e.message ? e.message : e}`;
+        }
+      });
+      const settings = el("span", { className: "job-settings muted" });
+      item = { li: el("li", {}, [title, check, cancel, discard, settings, state]), title, settings, state, cancel };
+      jobItems.set(job.id, item);
+      $("jobs").append(item.li);
+    }
+    const d = describe(job);
+    item.title.textContent = d.title;
+    item.settings.textContent = `Settings kept with it: ${d.settings}`;
+    item.settings.title = `What to look for: ${d.instruction}`;
+    item.state.textContent = d.state;
+    item.cancel.hidden = !Object.values(job.batches || {}).some((b) => b.status === "in_progress");
+    $("jobs-box").hidden = false;
+  }
+
+  function dropJob(id) {
+    const item = jobItems.get(id);
+    if (item) item.li.remove();
+    jobItems.delete(id);
+    $("jobs-box").hidden = jobItems.size === 0;
+  }
+
+  /** Asks the provider how far a sending's batches have got; once ended, its answers are read and kept as passes. */
+  async function checkJob(id) {
+    if (running) return;
+    const item = jobItems.get(id);
+    if (item) item.state.textContent = "Asking how far it has got…";
+    let reading = false;
+    try {
+      const job = await io.checkJob(id, {
+        onProgress(itemID, message) {
+          if (!reading) {
+            // Its answers are in: reading them takes the PDFs, so nothing else runs meanwhile.
+            reading = true;
+            running = true;
+            updateButtons();
+          }
+          const r = rows.get(itemID);
+          for (const other of rows.values()) other.tr.classList.toggle("working", other === r);
+          if (item) item.state.textContent = `Reading the answers: ${r ? r.paper.label : `item ${itemID}`}: ${message}`;
+        },
+        onPaper: showOutcome,
+      });
+      if (job) drawJob(job);
+      else {
+        dropJob(id);
+        if (reading) $("status").textContent = "A batch's answers were read. Press Review on a paper to look over its proposals and save them.";
+      }
+    } catch (e) {
+      if (item) item.state.textContent = `Could not be checked: ${e && e.message ? e.message : e}`;
+    } finally {
+      if (reading) {
+        running = false;
+        for (const r of rows.values()) r.tr.classList.remove("working");
+        updateButtons();
+      }
+    }
+  }
+
+  async function loadJobs() {
+    try {
+      const jobs = await io.jobs();
+      for (const job of jobs) drawJob(job);
+      for (const id of [...jobItems.keys()]) if (!jobs.some((j) => j.id === id)) dropJob(id);
+    } catch (e) {
+      // The list stays as it was; the next look tries again.
+    }
+  }
+
+  /** Every minute while the window is open: each batch is asked how far it has got, one at a time. */
+  async function pollJobs() {
+    await loadJobs();
+    for (const id of [...jobItems.keys()]) await checkJob(id);
+  }
+  pollJobs();
+  window.setInterval(pollJobs, 60000);
 })();

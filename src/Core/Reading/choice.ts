@@ -8,8 +8,14 @@
  */
 import ZPrefs from "../ZPrefs";
 import Languages from "../Translation/Languages";
+import { asThinking } from "./claude";
+import type { Thinking } from "./claude";
+import { asSendMode } from "./jobs";
+import type { SendMode } from "./jobs";
 import { DEFAULT_COLUMNS, DEFAULT_INSTRUCTION, parseColumns } from "./prompt";
 import type { PassChoice } from "./pass";
+import type { ReadingAi } from "./ai";
+import type { UsedSettings } from "./history";
 
 export interface FormChoice {
   provider: string;
@@ -19,6 +25,12 @@ export interface FormChoice {
   language: string;
   paraphrase: boolean;
   translation: boolean;
+  /** Claude only: how much it thinks before answering (`claude.ts`). */
+  thinking: Thinking;
+  /** Batch window only, for an AI with a batch API (`batchapi.ts`): send batches instead of asking. */
+  batchApi?: boolean;
+  /** With the Batch API: one batch per paper, its answers read as it ends, or one for all. */
+  batchSend?: SendMode;
 }
 
 /**
@@ -39,6 +51,9 @@ export function defaultChoice(): FormChoice {
     language: String(ZPrefs.get("reading-language", "") || Languages.getlabel(iso) || "English"),
     paraphrase: flag("reading-paraphrase"),
     translation: flag("reading-translation"),
+    thinking: asThinking(ZPrefs.get("reading-thinking", "default")),
+    batchApi: flag("reading-batch-api"),
+    batchSend: asSendMode(ZPrefs.get("reading-batch-send", "paper")),
   };
 }
 
@@ -49,6 +64,10 @@ export function rememberChoice(choice: FormChoice): void {
   ZPrefs.set("reading-language", choice.language);
   ZPrefs.set("reading-paraphrase", String(choice.paraphrase));
   ZPrefs.set("reading-translation", String(choice.translation));
+  ZPrefs.set("reading-thinking", asThinking(choice.thinking));
+  // The single-paper window has no batch choice, and leaves the batch window's as it was.
+  if (typeof choice.batchApi === "boolean") ZPrefs.set("reading-batch-api", String(choice.batchApi));
+  if (choice.batchSend) ZPrefs.set("reading-batch-send", asSendMode(choice.batchSend));
 }
 
 /** The form's choice as a pass takes it: columns parsed, the defaults standing in for nothing typed. */
@@ -62,6 +81,7 @@ export function passChoiceOf(choice: FormChoice): PassChoice {
       paraphrase: Boolean(choice.paraphrase),
       translation: Boolean(choice.translation),
     },
+    thinking: asThinking(choice.thinking),
   };
 }
 
@@ -113,3 +133,22 @@ export const layout = {
     ZPrefs.set(`reading-ui.${key}`, String(open));
   },
 };
+
+/**
+ * The form's choice as the history keeps it (`history.ts`): the AI by id and by name, and Claude's
+ * own settings only when the AI is Claude, the batch ones only from the batch window.
+ */
+export function usedSettings(choice: FormChoice, ai: ReadingAi, batchWindow: boolean): UsedSettings {
+  const pass = passChoiceOf(choice);
+  return {
+    aiId: ai.id,
+    ai: `${ai.label} (${ai.detail})`,
+    columns: pass.columns,
+    instruction: pass.instruction,
+    comment: pass.comment,
+    ...(ai.claude ? { thinking: pass.thinking } : {}),
+    ...(ai.batch && batchWindow
+      ? { batchApi: Boolean(choice.batchApi), ...(choice.batchApi ? { batchSend: asSendMode(choice.batchSend) } : {}) }
+      : {}),
+  };
+}

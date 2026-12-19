@@ -7,6 +7,8 @@
  * on a whole collection tomorrow. The user's idea, 2026-10-26.
  */
 import Prefs from "../Prefs";
+import type { Thinking } from "./claude";
+import type { SendMode } from "./jobs";
 import type { CommentOptions } from "./prompt";
 
 export interface Preset {
@@ -19,6 +21,11 @@ export interface Preset {
   instruction: string;
   /** The writing language and whether comments add a paraphrase or a translation; absent on early sets. */
   comment?: CommentOptions;
+  /** Claude only: the level of thinking; absent on early sets, and kept but unused with other AIs. */
+  thinking?: Thinking;
+  /** The batch window's Claude Batch API choices; absent on sets pinned from a PDF's window. */
+  batchApi?: boolean;
+  batchSend?: SendMode;
   /** When it was saved, ISO. */
   saved: string;
 }

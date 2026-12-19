@@ -34,6 +34,11 @@
   $("translation").checked = io.defaults.translation;
   $("close").addEventListener("click", () => (host ? host.close() : window.close()));
   const commentInputs = { language: $("language"), paraphrase: $("paraphrase"), translation: $("translation") };
+  // Thinking, for Claude only: hidden until Claude is the AI chosen.
+  const claude = window.ZeReading.mountClaude(
+    { box: $("claude-box"), thinking: $("thinking"), hint: $("claude-hint"), hintToggle: $("claude-hint-toggle") },
+    io.defaults,
+  );
 
   function el(tag, props, children) {
     const node = document.createElement(tag);
@@ -93,9 +98,11 @@
             );
         $("provider").replaceChildren(...(provider ? [provider.box] : []));
         if (provider) provider.onChange(updateSettingsLine);
+        claude.show(isClaude());
         updateSettingsLine();
         $("not-usable").hidden = none || notUsable.length === 0;
         $("not-usable-list").textContent = `Not set up: ${notUsable.map((n) => `${n.label} (${n.why})`).join(", ")}. `;
+        restoreLastUsed();
       })
       .catch((e) => {
         // Said, never left blank: an empty AI section with nothing to press is no answer.
@@ -117,6 +124,11 @@
   const say = (text) => {
     $("status").textContent = text;
   };
+  /** Whether the AI chosen is Claude, for which alone thinking is offered. */
+  function isClaude() {
+    const ai = usableAis.find((u) => provider && u.id === provider.value());
+    return Boolean(ai && ai.claude);
+  }
   const form = {
     get() {
       const ai = usableAis.find((u) => provider && u.id === provider.value());
@@ -126,6 +138,7 @@
         columns: $("columns").value.split(",").map((c) => c.trim()).filter(Boolean),
         instruction: $("instruction").value.trim(),
         comment: window.ZeReading.commentOf(commentInputs),
+        ...(isClaude() ? { thinking: claude.thinking() } : {}),
       };
     },
     set(settings) {
@@ -136,7 +149,9 @@
         provider,
         usable: usableAis,
         say,
+        claude,
       });
+      claude.show(isClaude());
       updateSettingsLine();
     },
   };
@@ -146,6 +161,26 @@
     form,
     say,
   });
+  // The settings used before, here and anywhere; the window opens with the newest used here.
+  const history = window.ZeReading.mountHistory(io, {
+    here: $("history-here"),
+    anywhere: $("history-anywhere"),
+    anywhereBox: $("history-anywhere-box"),
+    showAnywhere: $("show-anywhere"),
+    form,
+    pin: presets.saveAs,
+    say,
+  });
+  history.reload();
+  /** Puts the settings last used here into the form, once, when the AIs are known. */
+  let restored = false;
+  function restoreLastUsed() {
+    if (restored || !provider) return;
+    restored = true;
+    history.reload().then((h) => {
+      if (h && h.here[0] && !running) form.set(h.here[0]);
+    });
+  }
 
   /** The closed fold's one line: which AI, which columns, what a comment holds. */
   function updateSettingsLine() {
@@ -154,13 +189,18 @@
       aiLabel: f.ai,
       columns: f.columns.join(", "),
       comment: f.comment,
+      extras: window.ZeReading.claudeExtras(isClaude(), claude, false),
     });
   }
   for (const id of ["columns", "instruction", "language", "paraphrase", "translation"]) {
     $(id).addEventListener("input", updateSettingsLine);
     $(id).addEventListener("change", updateSettingsLine);
   }
-  $("provider").addEventListener("change", updateSettingsLine);
+  $("provider").addEventListener("change", () => {
+    claude.show(isClaude());
+    updateSettingsLine();
+  });
+  claude.onChange(updateSettingsLine);
 
   // How the window opens: in front of Zotero by default, so it stays in sight while "Go to" moves
   // the PDF. Modal was dropped: with Zotero blocked, "Go to" waited for the window to close.
@@ -451,6 +491,8 @@
           ? window.ZeReading.settingsLine({ aiLabel: "", columns: "", comment: s.comment })
           : "summary only (recorded before comments had options)",
       ],
+      ...(s.thinking ? [["Thinking", `${s.thinking === "default" ? "model's default" : s.thinking} (Claude)`]] : []),
+      ...(s.batchId ? [["Sent", `as a batch, through Claude's Batch API (${s.batchId})`]] : []),
       ["Prompt sent to the AI", s.systemPrompt],
       ["How it was sent", s.chunkChars ? `parts of up to ${s.chunkChars} characters, at most ${s.maxPerChunk} passages each` : "(not recorded)"],
     ];
@@ -485,6 +527,7 @@
         columns: s.columns || [],
         instruction: s.instruction || "",
         ...(s.comment ? { comment: s.comment } : {}),
+        ...(s.thinking ? { thinking: s.thinking } : {}),
       },
       (s.columns || []).join(", "),
     );
@@ -592,6 +635,7 @@
           instruction: $("instruction").value.trim(),
           columns: $("columns").value,
           ...window.ZeReading.commentOf(commentInputs),
+          thinking: claude.thinking(),
         },
         (message) => {
           $("status").textContent = message;
@@ -601,6 +645,7 @@
       draw(opened);
       // The new pass is added beside the others, never in place of one.
       await loadPasses(opened.id);
+      history.reload();
       // On to the review: the settings fold away, the proposals open, and the focus leaves the
       // button, so a space or Enter meant for scrolling does not read again.
       $("settings-acc").open = false;

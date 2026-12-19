@@ -14,17 +14,30 @@
  *
  * What cannot be used is not offered: it is named, with the reason, so the person finds out
  * before running rather than after.
+ *
+ * Claude alone takes a level of thinking (`claude.ts`), which `claude` says; Claude, OpenAI and
+ * Gemini can be sent a batch (`batchapi.ts`), which `batch` says.
  */
 import Ai from "../Ai";
 import Request from "../Request";
 import ZPrefs from "../ZPrefs";
+import { batchApiFor } from "./batchapi";
+import { askClaude } from "./claude";
+import type { Thinking } from "./claude";
 
 export interface ReadingAi {
   id: string;
   label: string;
   /** The model or the endpoint, so the person sees what will run. */
   detail: string;
-  ask(system: string, user: string): Promise<string>;
+  /** Ze-Notes' Claude provider: thinking is offered for it alone. */
+  claude?: boolean;
+  /** A provider with a batch API (`batchapi.ts`): Claude, OpenAI, Gemini. */
+  batch?: boolean;
+  /** A built-in provider's model as its settings name it (Gemini's with `models/`). */
+  model?: string;
+  /** `thinking` is read by Claude only; the others ignore it. */
+  ask(system: string, user: string, options?: { thinking?: Thinking }): Promise<string>;
 }
 
 export interface NotUsable {
@@ -63,6 +76,36 @@ function hostOf(url: string): string {
   return m ? m[1]! : url;
 }
 
+/**
+ * A built-in provider asked with a given model: the one in its settings, or, to ask again a part a
+ * batch left cut off, the one the batch was sent with.
+ */
+export function directAi(providerID: string, model: string): ReadingAi {
+  const config = Ai.Providers.configs[providerID]!;
+  const batch = batchApiFor(providerID) !== null;
+  if (providerID === "claude") {
+    return {
+      id: providerID,
+      label: config.label,
+      detail: model,
+      model,
+      claude: true,
+      batch,
+      ask: (system, user, options) => askClaude(model, system, user, options?.thinking ?? "default"),
+    };
+  }
+  return {
+    id: providerID,
+    label: config.label,
+    detail: model.replace(/^models\//, ""),
+    model,
+    batch,
+    async ask(system, user) {
+      return joined(await Ai.Providers.request(config, { system, usercontents: [user], model }));
+    },
+  };
+}
+
 export async function readingAis(): Promise<{ usable: ReadingAi[]; notUsable: NotUsable[] }> {
   const usable: ReadingAi[] = [];
   const notUsable: NotUsable[] = [];
@@ -78,14 +121,7 @@ export async function readingAis(): Promise<{ usable: ReadingAi[]; notUsable: No
       notUsable.push({ label: config.label, why: "no model chosen" });
       continue;
     }
-    usable.push({
-      id: config.id,
-      label: config.label,
-      detail: model.replace(/^models\//, ""),
-      async ask(system, user) {
-        return joined(await Ai.Providers.request(config, { system, usercontents: [user] }));
-      },
-    });
+    usable.push(directAi(config.id, model));
   }
 
   const url = String(ZPrefs.get("custom-ai-url", "") || "").trim();
