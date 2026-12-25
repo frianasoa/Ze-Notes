@@ -68,10 +68,16 @@
   },
   "overrides": {
     "exceljs": {
-      "uuid": "^11.1.1"
+      "uuid": "^11.1.1",
+      "unzipper": "^0.12.5"
     },
     "minimatch@3": {
       "brace-expansion": "^1.1.21"
+    },
+    "js-beautify": {
+      "editorconfig": "^4.0.0",
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.8"
     }
   },
   "browser": {
