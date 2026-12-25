@@ -11,3 +11,11 @@ pref("extensions.zenotes.v1.bridge-port", "23120");
 pref("extensions.zenotes.v1.bridge-origins", "");
 pref("extensions.zenotes.v1.bridge-allow-writes", false);
 pref("extensions.zenotes.v1.bridge-require-token", false);
+
+// AI programs over MCP (src/Core/Mcp). Off, with no collection allowed, and a review before saving.
+pref("extensions.zenotes.v1.mcp-enabled", false);
+pref("extensions.zenotes.v1.mcp-port", "23121");
+pref("extensions.zenotes.v1.mcp-collections", "");
+pref("extensions.zenotes.v1.mcp-auto-accept", false);
+pref("extensions.zenotes.v1.mcp-can-add", false);
+pref("extensions.zenotes.v1.mcp-can-edit", false);

@@ -7,26 +7,33 @@
  * - `src/Core/Extensions.ts` (this file)
  * - `src/Core/Bridge/` — the HTTP bridge for pages such as Clew
  * - `src/Core/Annotate/` — making highlights, shared by the bridge and the reading pass
+ * - `src/Core/Mcp/` — the MCP server: an AI program reads papers and proposes highlights
  * - `src/Core/Reading/` — the reading pass: an AI proposes highlights, a person accepts them
  * - `app/chrome/content/xhtml/reading/` — the reading pass's own window
+ * - `app/chrome/content/xhtml/preferences/parts/mcp.*` — the MCP server's part of the settings
  *
  * The original code reaches them through this file alone, at three touch points:
  * `src/Core/index.ts` (it lists `Extensions`), `src/index.ts` (`Extensions.init()`), and
  * `app/chrome/core/appbase.js` (`Extensions.stop()`). `Core.Bridge` stays listed too, because the
- * settings page reads it. `npm run check:zones` lists every changed file outside the zones.
+ * settings page reads it; `Extensions.Mcp` is read there too. `npm run check:zones` lists every
+ * changed file outside the zones.
  */
 import Bridge from "./Bridge";
+import Mcp from "./Mcp";
 import Reading from "./Reading";
 
 const Extensions = {
+  Mcp,
+
   init(): void {
     Bridge.init();
     Reading.init();
+    Mcp.init();
   },
 
   async stop(): Promise<void> {
     // Each on its own: one failing to stop must not keep the other running.
-    await Promise.allSettled([Bridge.stop(), Reading.stop()]);
+    await Promise.allSettled([Bridge.stop(), Reading.stop(), Mcp.stop()]);
   },
 };
 

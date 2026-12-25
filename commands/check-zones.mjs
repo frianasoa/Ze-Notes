@@ -10,8 +10,11 @@ const ZONES = [
   "src/Core/Extensions.ts",
   "src/Core/Bridge/",
   "src/Core/Annotate/",
+  "src/Core/Mcp/",
   "src/Core/Reading/",
   "app/chrome/content/xhtml/reading/",
+  "app/chrome/content/xhtml/preferences/parts/mcp.xhtml",
+  "app/chrome/content/xhtml/preferences/parts/mcp.js",
   "commands/check-zones.mjs",
 ];
 

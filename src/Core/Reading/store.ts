@@ -18,6 +18,7 @@ import Prefs from "../Prefs";
 import type { Thinking } from "./claude";
 import type { CommentOptions, Proposal } from "./prompt";
 import type { Found } from "./propose";
+import { turns } from "./turns";
 
 export interface KeptItem {
   found: Found;
@@ -50,7 +51,7 @@ export interface PassSettings {
 
 export interface KeptRun {
   version: 2;
-  /** Unique within the PDF; the date it was made, which also orders the passes. */
+  /** Unique within the PDF: the date it was made, with a key after it when it came through MCP. */
   id: string;
   date: string;
   /** "DeepSeek (deepseek-chat)": which AI made it. */
@@ -123,35 +124,30 @@ export async function loadRuns(libraryID: number, attachmentKey: string): Promis
   }
 }
 
-async function writeRuns(libraryID: number, attachmentKey: string, runs: KeptRun[]): Promise<void> {
-  const file: KeptFile = { version: 2, runs };
-  await Prefs.set(keyOf(libraryID, attachmentKey), JSON.stringify(file));
+const inTurn = turns();
+
+/** Changes a PDF's passes. One change at a time, so none is written over another. */
+function changeRuns(libraryID: number, attachmentKey: string, change: (runs: KeptRun[]) => KeptRun[]): Promise<void> {
+  const key = keyOf(libraryID, attachmentKey);
+  return inTurn(key, async () => {
+    const file: KeptFile = { version: 2, runs: change(await loadRuns(libraryID, attachmentKey)) };
+    await Prefs.set(key, JSON.stringify(file));
+  });
 }
 
 /** Adds a pass, newest last. */
 export async function addRun(libraryID: number, attachmentKey: string, run: KeptRun): Promise<void> {
-  const runs = await loadRuns(libraryID, attachmentKey);
-  await writeRuns(libraryID, attachmentKey, [...runs.filter((r) => r.id !== run.id), run]);
+  await changeRuns(libraryID, attachmentKey, (runs) => [...runs.filter((r) => r.id !== run.id), run]);
 }
 
 /** Forgets one pass. Highlights it saved stay in Zotero; that is the caller's to decide. */
 export async function removeRun(libraryID: number, attachmentKey: string, id: string): Promise<void> {
-  const runs = await loadRuns(libraryID, attachmentKey);
-  await writeRuns(
-    libraryID,
-    attachmentKey,
-    runs.filter((r) => r.id !== id),
-  );
+  await changeRuns(libraryID, attachmentKey, (runs) => runs.filter((r) => r.id !== id));
 }
 
 /** Replaces one pass, by its id, with its edits. */
 export async function updateRun(libraryID: number, attachmentKey: string, run: KeptRun): Promise<void> {
-  const runs = await loadRuns(libraryID, attachmentKey);
-  await writeRuns(
-    libraryID,
-    attachmentKey,
-    runs.map((r) => (r.id === run.id ? run : r)),
-  );
+  await changeRuns(libraryID, attachmentKey, (runs) => runs.map((r) => (r.id === run.id ? run : r)));
 }
 
 /** Whether the highlight a proposal was given its key for exists in Zotero now. */

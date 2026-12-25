@@ -13,6 +13,13 @@ window.ZeNotes_Preferences = {
     await this.initcustomailist();
     await this.inittesseractcorrectionaimodel();
     await ZeNotes_Bridge.init();
+    // AI programs (MCP): parts/mcp.js. A failure there must not keep the settings from opening.
+    try {
+      Services.scriptloader.loadSubScript(Zotero.AppBase.rootURI + "chrome/content/xhtml/preferences/parts/mcp.js", window);
+      await ZeNotes_Mcp.init();
+    } catch (e) {
+      Zotero.log("ZeNotes MCP settings: " + e);
+    }
     this.loaded();
   },
   

@@ -33,6 +33,18 @@ function pdfOf(reader: any): { win: any; doc: any; labels: unknown } | null {
   return { win, doc: app.pdfDocument, labels: view._pageLabels };
 }
 
+/** How long the page labels may take before pages are called by their number. */
+const LABELS_TIMEOUT_MS = 20000;
+
+/**
+ * Waits for the reader's page labels. It works them out after the PDF has loaded, so a PDF just
+ * opened in a background tab would otherwise be read with "1" where the journal prints "458".
+ */
+async function labelsReady(reader: any): Promise<void> {
+  const ready = reader._internalReader._primaryView._pageLabelsPromise;
+  if (ready) await Promise.race([ready, Zotero.Promise.delay(LABELS_TIMEOUT_MS)]);
+}
+
 export function isPdfReader(reader: any): boolean {
   return pdfOf(reader) !== null;
 }
@@ -42,8 +54,10 @@ export async function readPages(
   reader: any,
   onPage?: (done: number, total: number) => void,
 ): Promise<ReadPage[]> {
+  if (!pdfOf(reader)?.doc) throw new Error("This reader is not showing a PDF that has finished loading.");
+  await labelsReady(reader);
   const pdf = pdfOf(reader);
-  if (!pdf?.doc) throw new Error("This reader is not showing a PDF that has finished loading.");
+  if (!pdf?.doc) throw new Error("The PDF was closed while it was being read.");
   const total: number = pdf.doc.numPages;
   const pages: ReadPage[] = [];
   for (let pageIndex = 0; pageIndex < total; pageIndex++) {

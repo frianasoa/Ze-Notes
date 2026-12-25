@@ -1,0 +1,2 @@
+base=v1.2.3
+fingerprint=4a0c14bc549b

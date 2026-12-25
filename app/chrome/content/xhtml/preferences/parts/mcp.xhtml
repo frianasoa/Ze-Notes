@@ -1,0 +1,107 @@
+<html:div class="setting-part" xmlns:html="http://www.w3.org/1999/xhtml">
+<div id="mcp-settings" xmlns="http://www.w3.org/1999/xhtml">
+<style>
+  #mcp-settings td:first-child { white-space: nowrap; width: 1%; padding-right: 1em; }
+  #mcp-settings .mcp-info { opacity: 0.6; cursor: help; }
+  #mcp-settings input[type="checkbox"] { min-width: 0; width: auto; }
+  #mcp-settings #mcp-port { min-width: 0; width: 7em; }
+  #mcp-settings .mcp-row { display: flex; gap: 0.4em; align-items: center; }
+  /* No width of their own, so a long collection name never pushes the buttons out of the pane. */
+  #mcp-settings select, #mcp-settings #mcp-command { width: 0; min-width: 0; flex: 1; }
+  #mcp-settings button { white-space: nowrap; }
+  #mcp-settings ul { margin: 0; padding: 0; list-style: none; }
+  #mcp-settings li { display: flex; gap: 0.4em; align-items: center; padding: 0.2em 0; }
+  #mcp-settings li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  #mcp-settings #mcp-status { font-weight: 600; }
+</style>
+<table class="zn-settings1">
+
+  <tr>
+    <td>
+      <label for="mcp-enabled"
+             title="For a program on this computer, such as Claude Code. It may send what it reads to its AI provider: the papers' text, your highlights and your notes.">Let AI programs connect <span class="mcp-info">ⓘ</span></label>
+    </td>
+    <td>
+      <input class="zenotes-values" id="mcp-enabled" data-key="mcp-enabled" type="checkbox"
+             onchange="ZeNotes_Mcp.changed()" />
+    </td>
+  </tr>
+
+  <tr>
+    <td>
+      <label for="mcp-collection-new"
+             title="Programs see only these collections and those inside them.">Collections allowed <span class="mcp-info">ⓘ</span></label>
+    </td>
+    <td>
+      <div class="mcp-row">
+        <select id="mcp-collection-new"></select>
+        <button onclick="ZeNotes_Mcp.allow()">Add</button>
+      </div>
+      <ul id="mcp-collections"></ul>
+    </td>
+  </tr>
+
+  <tr>
+    <td>
+      <label for="mcp-auto-accept"
+             title="On: passages go into the PDF at once. Off: they wait in the Reading pass window. Either way they are listed there, and one you delete is not added again.">Highlight without review <span class="mcp-info">ⓘ</span></label>
+    </td>
+    <td>
+      <input class="zenotes-values" id="mcp-auto-accept" data-key="mcp-auto-accept" type="checkbox" />
+    </td>
+  </tr>
+
+  <tr>
+    <td>
+      <label for="mcp-can-add"
+             title="Within the collections allowed: new references and their PDFs, new subcollections, and papers moved between them. Done at once; references are tagged “added by AI”. Nothing is deleted.">Add and organise <span class="mcp-info">ⓘ</span></label>
+    </td>
+    <td>
+      <input class="zenotes-values" id="mcp-can-add" data-key="mcp-can-add" type="checkbox" />
+    </td>
+  </tr>
+
+  <tr>
+    <td>
+      <label for="mcp-can-edit"
+             title="Within the collections allowed: the fields of a reference, and its authors and editors. Done at once, over what is there; the reference is tagged “corrected by AI”.">Correct references <span class="mcp-info">ⓘ</span></label>
+    </td>
+    <td>
+      <input class="zenotes-values" id="mcp-can-edit" data-key="mcp-can-edit" type="checkbox" />
+    </td>
+  </tr>
+
+  <tr>
+    <td>
+      <label for="mcp-command"
+             title="Run it once in a terminal. It holds a secret token; Regenerate disconnects programs already connected.">Command for Claude Code <span class="mcp-info">ⓘ</span></label>
+    </td>
+    <td>
+      <div class="mcp-row">
+        <input id="mcp-command" type="password" readonly="readonly" />
+        <button onclick="ZeNotes_Mcp.copy()">Copy</button>
+        <button onclick="ZeNotes_Mcp.renew()">Regenerate</button>
+      </div>
+    </td>
+  </tr>
+
+  <tr>
+    <td>
+      <label for="mcp-port"
+             title="Listens on 127.0.0.1 only, never on the network.">Port <span class="mcp-info">ⓘ</span></label>
+    </td>
+    <td>
+      <input class="zenotes-values" id="mcp-port" data-key="mcp-port" type="text"
+             oninput="ZeNotes_Preferences.validatenumber(event, 1, 65535);"
+             onchange="ZeNotes_Mcp.changed()" />
+    </td>
+  </tr>
+
+  <tr>
+    <td>Status</td>
+    <td><span id="mcp-status">…</span></td>
+  </tr>
+
+</table>
+</div>
+</html:div>

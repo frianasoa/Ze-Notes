@@ -117,6 +117,34 @@ export function pageText(chars: PageChar[]): string {
   return out;
 }
 
+const CLOSES = new Map(
+  ["()", "[]", "{}", "\uff08\uff09", "\u300c\u300d", "\u300e\u300f", "\u3010\u3011"].map((pair) => [
+    pair[0]!,
+    pair[1]!,
+  ]),
+);
+
+/**
+ * Where a quote ends once the brackets it opened are closed: matching stops at its last letter or
+ * digit, which would leave "(Enkin, 2016" open. Looks past punctuation only, never past a word, and
+ * takes no bracket the quote did not open.
+ */
+function closeBrackets(chars: PageChar[], first: number, last: number): number {
+  const open: string[] = [];
+  let end = last;
+  for (let i = first; i < chars.length && (i <= last || open.length > 0); i++) {
+    const { c } = chars[i]!;
+    if (i > last && fold(c) !== "") break;
+    const closing = CLOSES.get(c);
+    if (closing) open.push(closing);
+    else if (open.length > 0 && c === open[open.length - 1]) {
+      open.pop();
+      if (i > last) end = i;
+    }
+  }
+  return end;
+}
+
 /** The first place `quote` occurs on these pages, or `null` when it is on none of them. */
 export function locate(quote: string, pages: PageText[]): Located | null {
   const needle = fold(quote);
@@ -127,7 +155,7 @@ export function locate(quote: string, pages: PageText[]): Located | null {
     const at = text.indexOf(needle);
     if (at < 0) continue;
     const first = from[at]!;
-    const last = from[at + needle.length - 1]!;
+    const last = closeBrackets(page.chars, first, from[at + needle.length - 1]!);
     const chars = page.chars.slice(first, last + 1);
     return {
       pageIndex: page.pageIndex,

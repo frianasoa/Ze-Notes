@@ -1,0 +1,16 @@
+Added an MCP server for AI programs, fixed quotes and page numbers
+
+AI programs (MCP), off by default:
+- A program on this computer reads the papers of the collections allowed
+  and proposes highlights, reviewed in the Reading pass window
+- Separate switches, all off, to highlight without review, to add and
+  organise references, and to correct them
+- Own port, token and settings section
+
+Reading pass:
+- A highlight keeps the bracket that closes one opened in it
+- Waits for the printed page numbers before reading a PDF
+- Changes to a PDF's passes are made one at a time, so none is lost
+
+Release:
+- Version 1.2.4; engine.js rebuilt with bridge API 9
