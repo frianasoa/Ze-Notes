@@ -5,6 +5,7 @@ import DataContext from "./DataContext";
 import Cell from "./Cell";
 import Actions from "../Core/Actions";
 import Display from "../Core/Display";
+import Duplicates from "../Core/Duplicates";
 import ZPrefs from "../Core/ZPrefs";
 import Namespaces, { GROUP_CLASS } from "../Core/Namespaces";
 import Sections from "../Core/Sections";
@@ -300,6 +301,7 @@ const Table: React.FC<TableProps> = ({
 
     headerMenuItems.namespaces = Namespaces.menu(collectionid, hidenamespaces);
     headerMenuItems.subcollections = Sections.menu(String(collectionid));
+    headerMenuItems.duplicates = Duplicates.menu(String(collectionid));
     // A namespace's title is no column to hide
     headerMenuItems.hidecolumns.label = event.currentTarget.dataset.namespace === undefined ? "Hide column" : "";
 

@@ -1,6 +1,7 @@
 import Page from "./Page";
 import Data from "./Data";
 import Display from "./Display";
+import Duplicates from "./Duplicates";
 import Migrator from "./Migrator";
 import Database from "./Database";
 import Ai from "./Ai";
@@ -23,6 +24,7 @@ type CoreType = {
   Page: typeof Page;
   Data: typeof Data;
   Display: typeof Display;
+  Duplicates: typeof Duplicates;
   Migrator: typeof Migrator;
   Ai: typeof Ai;
   Database: typeof Database;
@@ -47,6 +49,7 @@ const Core: CoreType = {
   Page,
   Data,
   Display,
+  Duplicates,
   Migrator,
   Ai,
   Database,

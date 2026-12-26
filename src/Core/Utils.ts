@@ -16,6 +16,13 @@ const Utils = {
   },
 
   // Newer Zotero removed getSelectedCollection() in favour of getSelectedCollections()
+  selectedCollections(pane: any = Zotero.getActiveZoteroPane()): Zotero.Collection[] {
+    if (typeof pane?.getSelectedCollections === "function") {
+      return pane.getSelectedCollections() ?? [];
+    }
+    return [pane?.getSelectedCollection?.()].filter(Boolean);
+  },
+
   selectedCollection(pane: any = Zotero.getActiveZoteroPane()): Zotero.Collection | undefined {
     if (typeof pane?.getSelectedCollections === "function") {
       return pane.getSelectedCollections()?.[0];

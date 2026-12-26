@@ -33,6 +33,9 @@ AppBase = {
     [
       {
         id: "150", label: "Show notes", icon: "icon.png", command: function(){AppBase.Engine.Core.Page.open(AppBase.note_url, "notes");}
+      },
+      {
+        id: "151", label: "Merge duplicates…", icon: "icon.png", command: function(){AppBase.Engine.Core.Duplicates.open();}
       }
     ]);
 		this.Engine.Ui.MainMenu.additems(

@@ -247,8 +247,18 @@ Most actions in the table run from two context menus.
 * **Filter data.** Show all, show tagged only, or show untagged only.
 * **Show columns / Show rows / Hide column.** Bring back hidden columns and rows, or hide the current column.
 * **Table sort ... / Column sort ...** Open the sorting dialogs described below.
+* **Merge duplicates ...** Open the window described below.
 * **Reset default widths.** Restore the original column widths.
 * Export, Dropbox upload and download, find in page, reload the page, open the settings.
+
+## Merge duplicates
+
+Right click a collection and choose "Merge duplicates…", or use the heading context menu of a table. The window lists the papers of the collection, and of the collections inside it, that are in the library more than once.
+
+* **Ready to merge.** No detail differs, the PDF is the same, and only one copy has notes or highlights. Untick those to leave alone, then merge the others together.
+* **To look at.** Open a paper to compare its copies: choose the copy to keep and the details that are right, and read the notes and highlights of each. Untick a copy that is another paper.
+
+Notes, highlights, tags and collections go to the copy kept, and so do the details it lacks. The other copies go to Zotero's trash. Where Zotero has it, "Edit → Undo" takes back the last merge. Zotero merges only copies of the same item type.
 
 ## Actions
 

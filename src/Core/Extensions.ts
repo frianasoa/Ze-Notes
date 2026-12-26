@@ -21,6 +21,7 @@
  * changed file outside the zones. The table and the exporters also import `Namespaces` themselves.
  */
 import Bridge from "./Bridge";
+import Duplicates from "./Duplicates";
 import Mcp from "./Mcp";
 import Namespaces from "./Namespaces";
 import Reading from "./Reading";
@@ -36,6 +37,7 @@ const Extensions = {
   },
 
   async stop(): Promise<void> {
+    Duplicates.close();
     // Each on its own: one failing to stop must not keep the other running.
     await Promise.allSettled([Bridge.stop(), Reading.stop(), Mcp.stop()]);
   },

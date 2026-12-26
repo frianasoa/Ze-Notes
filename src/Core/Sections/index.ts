@@ -51,7 +51,7 @@ function firstLevel(collectionid: string): { name: string; collections: any[] } 
 }
 
 /** The ids of what is in a collection and in all those inside it. */
-function itemsIn(collection: any, seen = new Set<number>()): Set<number> {
+export function itemsIn(collection: any, seen = new Set<number>()): Set<number> {
   if (seen.has(collection.id)) return new Set();
   seen.add(collection.id);
   const inside: any[] = collection.getChildCollections();

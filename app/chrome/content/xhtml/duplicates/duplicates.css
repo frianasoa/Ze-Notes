@@ -1,0 +1,16 @@
+/* The Merge duplicates window: what it has beside reading.css. */
+.info { opacity: 0.6; font-weight: normal; cursor: help; }
+summary input[type="checkbox"] { vertical-align: middle; margin: 0 6px 0 2px; }
+details.done { opacity: 0.6; }
+.scroll { overflow-x: auto; }
+table.copies { width: 100%; border-collapse: collapse; table-layout: fixed; }
+table.copies th, table.copies td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid rgba(128, 128, 128, 0.25); overflow-wrap: anywhere; }
+table.copies th { width: 11em; font-weight: 600; }
+table.copies td { min-width: 14em; }
+table.copies tr.differs { background: rgba(255, 176, 32, 0.14); }
+label.pick { display: flex; gap: 6px; align-items: baseline; margin: 0; font-weight: normal; }
+label.pick input { flex: 0 0 auto; margin: 0; }
+table.copies ul { margin: 4px 0 0; padding-left: 16px; max-height: 14em; overflow-y: auto; }
+table.copies li { margin: 4px 0; }
+.column { font-weight: 600; margin-right: 6px; }
+footer .note { margin-left: auto; }

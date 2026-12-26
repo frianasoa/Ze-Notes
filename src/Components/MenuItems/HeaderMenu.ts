@@ -67,6 +67,8 @@ const Header = {
 
     columnsort: {},
 
+    duplicates: {},
+
     sep1: { label: "---" },
 
     resetdefaultwidths: {
