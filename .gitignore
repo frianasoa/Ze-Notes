@@ -15,3 +15,7 @@ build/
 .claude.md
 .claude/
 RELEASE.MD
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+commands/check-zones.mjs
