@@ -199,15 +199,19 @@ options の動作するサンプル値は次のとおりです。
 
 | 項目 | 説明 |
 |-------|-------------|
-| Legacy display | フィールドセットなしの、バージョン0に近いテーブルを表示する |
-| Hide note/annotation icons | テーブルからノートと注釈のアイコンを取り除く |
-| Main comment label | メインコメントに使うラベル |
-| Untagged column label | タグのないノートと注釈をまとめる列のラベル(デフォルトは「Untagged」) |
+| Display | テーブルでのノートとハイライトの表示方法。**Flat**(デフォルト): それぞれの横に線を付ける。「Older」の **Boxes**: アイコン付きの枠で囲む。**Boxes without icons**: アイコンなしの枠。**Legacy**: 枠なしの、バージョン0に近い表示。以前のバージョンで「Legacy display」または「Hide note/annotation icons」にチェックを入れていた場合は、別の表示を選ぶまでその表示のままです |
 | Highlight opacity | ハイライトされた引用の背景の不透明度 |
 | Notes background color | ノートの背景色 |
-| Show column sorter | 非表示の列がないときも列ソーターを表示しておく。タグが多いときに便利 |
+
+**Advanced** の項目:
+
+| 項目 | 説明 |
+|-------|-------------|
+| Main comment label | メインコメントに使うラベル |
+| Untagged column label | タグのないノートと注釈をまとめる列のラベル(デフォルトは「Untagged」) |
 | Column prefix | 各列見出しの前に付けるテキスト |
 | Column suffix | 各列見出しの後に付けるテキスト |
+| Show column sorter | 非表示の列がないときも列ソーターを表示しておく。タグが多いときに便利 |
 | Allow duplicate rows | 同じ行を複数回表示できるようにする |
 
 ![Table display の設定](./images/settings-table-display.png)

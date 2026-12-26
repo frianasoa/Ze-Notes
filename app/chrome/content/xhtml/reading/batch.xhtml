@@ -70,6 +70,11 @@
       <p class="small"><button id="claude-hint-toggle" type="button" class="link">What do these mean?</button></p>
       <div id="claude-hint" class="notice small claude-hint" hidden="hidden"></div>
     </div>
+    <!-- Shown when columns are grouped by namespace (src/Core/Namespaces/). -->
+    <fieldset id="namespace-box" hidden="hidden">
+      <legend title="Put before each column's name in the tag: “Study1:Results” is the column “Results” of “Study1”.">Namespace <span class="muted">ⓘ</span></legend>
+      <div id="namespace" class="choices" role="radiogroup" aria-label="Namespace"></div>
+    </fieldset>
     <label>Columns <span class="muted">(comma-separated; each becomes a tag, and so a column of the table)</span>
       <input id="columns" type="text" />
     </label>

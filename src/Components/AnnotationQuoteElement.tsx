@@ -36,6 +36,7 @@ const AnnotationQuoteElement: React.FC<AnnotationSelectionElementProps> = ({ ite
       className="selection zcontent"
       data-legend="Direct quote"
       data-annotationid={item.annotationid}
+      data-light={Color.lightondark(backgroundColor)}
       style={{ background: backgroundColor, border: "dotted 1px", padding: "0.3em" }}
     >
       <span className="annotation-quote">“{item.text}”</span>&nbsp;

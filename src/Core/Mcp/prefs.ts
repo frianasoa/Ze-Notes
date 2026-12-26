@@ -13,6 +13,8 @@ const PREF = {
   enabled: "mcp-enabled",
   port: "mcp-port",
   collections: "mcp-collections",
+  canList: "mcp-can-list",
+  broughtIn: "mcp-brought-in",
   token: "mcp-token",
   autoAccept: "mcp-auto-accept",
   canAdd: "mcp-can-add",
@@ -38,6 +40,9 @@ export const McpPrefs = {
   /** Whether the collections allowed may be added to and sorted. */
   canAdd: (): boolean => isOn(PREF.canAdd),
 
+  /** Whether all of My Library may be searched, for the papers' details alone. */
+  canList: (): boolean => isOn(PREF.canList),
+
   /** Whether the details of references in the collections allowed may be corrected. */
   canEdit: (): boolean => isOn(PREF.canEdit),
 
@@ -57,6 +62,23 @@ export const McpPrefs = {
     } catch {
       return [];
     }
+  },
+
+  /**
+   * Papers a program put in a collection allowed from elsewhere in the library, as `library/KEY`.
+   * Else it could correct any paper there is by adding it first: `editing.ts` leaves these alone.
+   */
+  broughtIn(): string[] {
+    try {
+      const list: unknown = JSON.parse(String(ZPrefs.get(PREF.broughtIn, "") || "[]"));
+      return Array.isArray(list) ? list.filter((ref) => typeof ref === "string") : [];
+    } catch {
+      return [];
+    }
+  },
+
+  addBroughtIn(refs: string[]): void {
+    ZPrefs.set(PREF.broughtIn, JSON.stringify([...new Set([...this.broughtIn(), ...refs])]));
   },
 
   setCollections(list: CollectionRef[]): void {

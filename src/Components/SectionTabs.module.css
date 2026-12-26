@@ -1,0 +1,41 @@
+.tabs {
+  display: flex;
+  gap: 0.2em;
+  padding: 0 0.5em;
+  overflow-x: auto;
+}
+
+.tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  gap: 0.4em;
+  align-items: baseline;
+  max-width: 20em;
+  padding: 0.3em 0.8em;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tab:hover {
+  background-color: rgba(128, 128, 128, 0.15);
+}
+
+.tab[aria-selected="true"] {
+  font-weight: bold;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  opacity: 0.6;
+  font-size: 0.85em;
+  font-weight: normal;
+}

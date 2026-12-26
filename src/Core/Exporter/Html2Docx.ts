@@ -1,4 +1,4 @@
-import { Paragraph, TextRun, TableCell, IImageOptions, ImageRun } from "docx";
+import { Paragraph, TextRun, TableCell, IImageOptions, ImageRun, IRunOptions } from "docx";
 import HtmlElements from "./HtmlElements";
 
 const TEXT_NODE = 3;
@@ -24,6 +24,10 @@ const Html2Docx = {
    * speaker-style tag instead of the column name appearing once as a heading.
    */
   async parse(element: HTMLElement, label?: string): Promise<Paragraph[]> {
+    if (HtmlElements.isMarkedField(element)) {
+      const prefix = label ? [new TextRun({ text: label + ": ", bold: true })] : [];
+      return [new Paragraph({ children: [...prefix, ...this.fieldruns(element)] })];
+    }
     const children: Paragraph[] = [];
     let currentRuns: (TextRun | ImageRun)[] = [];
     const prefixrun = (): TextRun[] => (label ? [new TextRun({ text: label + ": ", bold: true })] : []);
@@ -138,6 +142,21 @@ const Html2Docx = {
       children.push(new Paragraph({ children: prefixrun() }));
     }
     return children;
+  },
+
+  /** The text of a field of the reference, with Zotero's own markup applied. */
+  fieldruns(node: Node, style: IRunOptions = {}): TextRun[] {
+    const styles: Record<string, IRunOptions> = {
+      i: { italics: true },
+      b: { bold: true },
+      sub: { subScript: true },
+      sup: { superScript: true },
+    };
+    return Array.from(node.childNodes).flatMap((child) => {
+      if (!child) return [];
+      if (child.nodeType === TEXT_NODE) return [new TextRun({ ...style, text: child.textContent || "" })];
+      return this.fieldruns(child, { ...style, ...styles[(child as HTMLElement).localName] });
+    });
   },
 
   getstyles(node: HTMLElement | null, self = false) {

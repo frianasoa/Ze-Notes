@@ -1,30 +1,30 @@
 <html:div class="setting-part" xmlns:html="http://www.w3.org/1999/xhtml" >
-<table xmlns="http://www.w3.org/1999/xhtml" class="zn-settings1">
+<div id="table-display-settings" xmlns="http://www.w3.org/1999/xhtml">
+<style>
+  #table-display-settings td:first-child { width: 14em; padding-right: 1em; }
+  #table-display-settings .td-info { opacity: 0.6; cursor: help; }
+  #table-display-settings input { min-width: 0; }
+  #table-display-settings input[type="checkbox"] { width: auto; }
+  #table-display-settings select { min-width: 12em; width: auto; }
+  #table-display-settings summary { cursor: pointer; padding: 0.5em 0; }
+</style>
+<table class="zn-settings1">
   <tr>
-    <td><label for="legacy-display">Legacy display</label></td>
     <td>
-      <input class="zenotes-values" id="legacy-display" data-key="legacy-display" type="checkbox" />
+      <label for="display"
+             title="How notes and highlights look in the table. Flat: a line beside each. Boxes: a frame around each, with its icon. Legacy: no frames, as in the first versions.">Display <span class="td-info">ⓘ</span></label>
+    </td>
+    <td>
+      <select class="zenotes-values" id="display" data-key="display">
+        <option value="flat">Flat</option>
+        <optgroup label="Older">
+          <option value="boxes">Boxes</option>
+          <option value="no-icons">Boxes without icons</option>
+          <option value="legacy">Legacy</option>
+        </optgroup>
+      </select>
     </td>
   </tr>
-  <tr>
-    <td><label for="hide-main-legend">Hide note/annotation icons</label></td>
-    <td>
-      <input class="zenotes-values" id="hide-main-legend" data-key="hide-main-legend" type="checkbox" />
-    </td>
-  </tr>
-  <tr>
-    <td><label for="main-comment-label">Main comment label</label></td>
-    <td>
-      <input class="zenotes-values" id="main-comment-label" data-key="main-comment-label" type="text" placeholder="Main comment" />
-    </td>
-  </tr>
-  <tr>
-    <td><label for="untagged-column-label">Untagged column label</label></td>
-    <td>
-      <input class="zenotes-values" id="untagged-column-label" data-key="untagged-column-label" type="text" placeholder="Untagged" />
-    </td>
-  </tr>
-  
   <tr>
     <td>Highlight opacity</td>
     <td>
@@ -37,10 +37,20 @@
       <input class="zenotes-values" id="notes-bg-color" data-key="notes-bg-color" type="color" />
     </td>
   </tr>
+</table>
+<details id="table-display-advanced">
+<summary>Advanced</summary>
+<table class="zn-settings1">
   <tr>
-    <td><label for="always-show-column-sorter" title="Shows column sorter when no column is hidden. Check when you have many tags.">Show column sorter</label></td>
+    <td><label for="main-comment-label">Main comment label</label></td>
     <td>
-      <input class="zenotes-values" id="always-show-column-sorter" data-key="always-show-column-sorter"  type="checkbox" />
+      <input class="zenotes-values" id="main-comment-label" data-key="main-comment-label" type="text" placeholder="Main comment" />
+    </td>
+  </tr>
+  <tr>
+    <td><label for="untagged-column-label">Untagged column label</label></td>
+    <td>
+      <input class="zenotes-values" id="untagged-column-label" data-key="untagged-column-label" type="text" placeholder="Untagged" />
     </td>
   </tr>
   <tr>
@@ -56,10 +66,18 @@
     </td>
   </tr>
   <tr>
+    <td><label for="always-show-column-sorter" title="Shows column sorter when no column is hidden. Check when you have many tags.">Show column sorter</label></td>
+    <td>
+      <input class="zenotes-values" id="always-show-column-sorter" data-key="always-show-column-sorter"  type="checkbox" />
+    </td>
+  </tr>
+  <tr>
     <td><label for="allow-duplicate-rows" title="Allow duplicate rows">Allow duplicate rows</label></td>
     <td>
       <input class="zenotes-values" id="allow-duplicate-rows" data-key="allow-duplicate-rows" type="checkbox" />
     </td>
   </tr>
 </table>
+</details>
+</div>
 </html:div>

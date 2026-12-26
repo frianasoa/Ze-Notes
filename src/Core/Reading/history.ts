@@ -100,6 +100,20 @@ export const historyOf = (scope: string): Promise<HistoryEntry[]> => read(HERE(s
 /** The settings used anywhere, newest first. */
 export const globalHistory = (): Promise<HistoryEntry[]> => read(GLOBAL);
 
+/** Gives columns another name in every list; entries that are then the same are listed once. */
+export function renameHistory(change: (column: string) => string): Promise<void> {
+  return serial(async () => {
+    for (const key of Object.keys(await Prefs.search("reading-history"))) {
+      if (key !== GLOBAL && !key.startsWith(HERE(""))) continue;
+      const list = await read(key);
+      if (!list.some((e) => e.columns.some((c) => change(c) !== c))) continue;
+      const renamed = list.map((e) => ({ ...e, columns: [...new Set(e.columns.map(change))] }));
+      const keys = renamed.map(settingsKey);
+      await Prefs.set(key, JSON.stringify(renamed.filter((_, i) => keys.indexOf(keys[i]!) === i)));
+    }
+  });
+}
+
 /** Forgets one entry of a selection's list, or of the list of anywhere when `scope` is null. */
 export function forget(scope: string | null, entry: UsedSettings): Promise<void> {
   const key = scope === null ? GLOBAL : HERE(scope);

@@ -64,7 +64,7 @@ const Data = {
       itemid: [{ type: "native-field", text: item.id }],
       itemtype: Zotero.ItemTypes.getName(item.itemTypeID),
       key: [{ type: "native-field", text: item.getField("key") }],
-      title: [{ type: "native-field", text: Utils.toxhtml(item.getField("title")) }],
+      title: [{ type: "native-field", text: Utils.toxhtml(item.getField("title", false, true)) }],
       date: [{ type: "native-field", text: Format.date(item) }],
       journal: [{ type: "native-field", text: Utils.toxhtml(item.getField("publicationTitle")) }],
       bookTitle: [{ type: "native-field", text: Utils.toxhtml(item.getField("bookTitle")) }],

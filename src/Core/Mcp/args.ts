@@ -24,7 +24,7 @@ export function whole(args: Args, name: string, fallback: number): number {
 export const isObject = (value: unknown): value is Args =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-export const PAPER = { type: "string", description: "The paper's key, as papers_list gives it." };
+export const PAPER = { type: "string", description: "The paper's key, as papers_list or library_search gives it." };
 export const COLLECTION = { type: "string", description: "The collection's key, as collections_list gives it." };
 export const START = { type: "integer", minimum: 1, description: "Where to start in the list, 1 by default." };
 

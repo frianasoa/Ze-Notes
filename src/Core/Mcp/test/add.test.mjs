@@ -14,7 +14,9 @@ let parsed = [];
 let saves = 0;
 let nextID = 0;
 
-const FIELDS = ["title", "date", "DOI", "ISBN", "publicationTitle", "publisher"];
+const FIELDS = ["title", "date", "DOI", "ISBN", "publicationTitle", "publisher", "nameOfAct", "dateEnacted"];
+/** A law's own names for a title and a date, as Zotero has them. */
+const OF_LAW = { title: "nameOfAct", date: "dateEnacted" };
 globalThis.Zotero = {
   isWin: true,
   logError: () => {},
@@ -44,12 +46,13 @@ globalThis.Zotero = {
     getAll: async () => [...items.values()],
     getByLibraryAndKey: (_, key) => [...items.values()].find((i) => i.key === key) ?? false,
   },
-  ItemTypes: { getID: (t) => ["journalArticle", "book", "note"].indexOf(t) + 1 || false },
+  ItemTypes: { getID: (t) => ["journalArticle", "book", "note", "statute"].indexOf(t) + 1 || false },
   ItemFields: {
     getID: (f) => FIELDS.indexOf(f) + 1 || false,
     getName: (id) => FIELDS[id - 1],
     isValidForType: (id, type) => !(type === 2 && FIELDS[id - 1] === "publicationTitle"),
-    getFieldIDFromTypeAndBase: () => false,
+    getFieldIDFromTypeAndBase: (type, base) =>
+      type === 4 && FIELDS.indexOf(OF_LAW[typeof base === "number" ? FIELDS[base - 1] : base]) + 1,
     getItemTypeFields: () => [1, 2, 4, 6],
   },
   CreatorTypes: {
@@ -160,7 +163,7 @@ function item(r, inCollections) {
     isRegularItem: () => true,
     isPDFAttachment: () => false,
     isAttachment: () => false,
-    getField: (f) => r[f] ?? "",
+    getField: (f, _, base) => r[(base && r.itemType === "statute" && OF_LAW[f]) || f] ?? "",
     getCreators: () => r.creators ?? [],
     getCollections: () => inCollections,
     addToCollection: (c) => void (inCollections.includes(c) || inCollections.push(c)),
@@ -257,6 +260,22 @@ test("one held outside the collections allowed is not added, nor is its key told
   assert.match(answer, /outside the collections you may use/);
   assert.ok(!answer.includes(closed.key));
   assert.equal(saves, 0);
+});
+
+test("a law is known by its own names for title and date, and is not added twice", async () => {
+  const law = (more) => ({
+    itemType: "statute",
+    nameOfAct: "Loi 2022-018",
+    dateEnacted: "2022-08-11",
+    tags: [],
+    ...more,
+  });
+  parsed = [law(), law({ nameOfAct: "Loi 2004-004", dateEnacted: "2004-07-26" })];
+  assert.match(await call("ris_import", { ris: "x" }), /^2 of 2[^]*1\. \(2022\): Loi 2022-018: added/);
+  assert.match(await call("ris_import", { ris: "x" }), /^0 of 2[^]*1\. [^\n]*there already[^]*2\. [^\n]*there already/);
+  assert.equal(items.size, 2);
+  const given = { type: "statute", fields: { nameOfAct: "Loi 2022-018", dateEnacted: "2022" } };
+  assert.match(await call("item_add", { item: given }), /there already/);
 });
 
 test("the same work is known by its DOI, or its title, first author and year", () => {
@@ -380,6 +399,55 @@ test("papers move between allowed collections, and stay in their others", async 
   await assert.rejects(move([], "1/ALLOWED2", `1/${sub.key}`), /must be a list/);
 });
 
+test("a paper of the library is added only when it may be listed, and stays where it was", async () => {
+  const places = [[2], [], [1]];
+  const [closed, unfiled, held] = places.map((p, i) => item(ref(`Paper ${i}`), p));
+  const add = (list, to = "1/ALLOWED2") => call("papers_add", { papers: list.map((p) => `1/${p.key}`), to });
+  await assert.rejects(add([held, closed]), /No paper/);
+  assert.deepEqual(places, [[2], [], [1]], "one that may not be seen adds nothing");
+  globalThis.__z.set("mcp-can-list", true);
+  assert.match(await add([closed, unfiled, held]), /^2 papers added to Review\.[^]*\n1 paper there already\.$/);
+  assert.deepEqual(places, [[2, 1], [1], [1]]);
+  assert.deepEqual(told, ["2 papers of your library added to Review."]);
+  // Those that were there before are not marked: only they may be corrected.
+  assert.deepEqual(
+    M.McpPrefs.broughtIn(),
+    [closed, unfiled].map((p) => `1/${p.key}`),
+  );
+  await assert.rejects(add([held], "1/CLOSED22"), /No collection/);
+  globalThis.__z.delete("mcp-can-add");
+  await assert.rejects(add([held]), /has not let AI programs add/);
+});
+
+test("between two allowed collections, a paper is added without listing, and is not marked", async () => {
+  await call("collection_add", { inside: "1/ALLOWED2", name: "Fihavanana" });
+  const sub = [...collections.values()][2];
+  const place = [1];
+  const paper = item(ref("Elders"), place);
+  await call("papers_add", { papers: [`1/${paper.key}`], to: `1/${sub.key}` });
+  assert.deepEqual(place, [1, sub.id]);
+  assert.deepEqual(M.McpPrefs.broughtIn(), []);
+});
+
+test("one of another library, or in the trash, is not added", async () => {
+  globalThis.__z.set("mcp-can-list", true);
+  const group = Object.assign(item(ref("Shared"), []), { libraryID: 7 });
+  const gone = Object.assign(item(ref("Gone"), []), { deleted: true });
+  for (const p of [group, gone]) {
+    await assert.rejects(call("papers_add", { papers: [`1/${p.key}`], to: "1/ALLOWED2" }), /No paper/);
+    await assert.rejects(call("papers_add", { papers: [`7/${p.key}`], to: "1/ALLOWED2" }), /No paper/);
+  }
+});
+
+test("a reference held elsewhere is named with its key once the library may be listed", async () => {
+  const closed = item(ref("Unpublished chapter"), [2]);
+  parsed = [ref("Unpublished chapter")];
+  globalThis.__z.set("mcp-can-list", true);
+  const answer = await call("ris_import", { ris: "x" });
+  assert.ok(answer.includes(`in the library already [1/${closed.key}]. papers_add can put it`));
+  assert.equal(saves, 0);
+});
+
 test("the tools only add or move: none edits or deletes", () => {
   const tools = M.createAddingTools(() => {});
   assert.deepEqual(
@@ -389,6 +457,7 @@ test("the tools only add or move: none edits or deletes", () => {
       ["ris_import", false],
       ["pdf_attach", false],
       ["collection_add", false],
+      ["papers_add", false],
       ["papers_move", false],
     ],
   );

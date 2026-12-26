@@ -101,6 +101,7 @@ function paper(id, key, title, inCollections) {
     ],
     getTags: () => [{ tag: "school" }, { tag: "to check" }],
     getBestAttachment: async () => pdf,
+    getAttachments: () => [pdf.id],
   };
   pdf.topLevelItem = item;
   item.topLevelItem = item;
@@ -125,7 +126,12 @@ const byKey = (map) => (libraryID, key) =>
 globalThis.Zotero = {
   Libraries: { userLibraryID: 1, get: () => ({ waitForDataLoad: async () => {} }) },
   Collections: { getByLibraryAndKey: byKey(collections), get: (id) => collections.get(id) },
-  Items: { getByLibraryAndKey: byKey(items) },
+  Items: {
+    getByLibraryAndKey: byKey(items),
+    get: (ids) => ids.map((id) => items.get(id)),
+    getAll: async (libraryID) =>
+      [...items.values()].filter((i) => i.libraryID === libraryID && !i.deleted && !i.parentItemID),
+  },
   CreatorTypes: { getName: (id) => ["", "author", "contributor"][id] },
   Utilities: { generateObjectKey: () => `NEWKEY${String(++nextKey).padStart(2, "2")}` },
   DataObjectUtilities: undefined,
@@ -270,6 +276,47 @@ test("a paper or collection that is not allowed answers as one that does not exi
     M.ToolError,
   );
   assert.deepEqual(globalThis.__opened, []);
+});
+
+test("the library is searched only when allowed, for details alone", async () => {
+  const search = (words) => call("library_search", { search: words });
+  await assert.rejects(search("thesis"), /has not let AI programs list the whole library/);
+  globalThis.__z.set("mcp-can-list", true);
+  const found = await search("unpublished RAKOTO 2021");
+  assert.equal(found, "- Rakoto (2021): Unpublished thesis [1/PAPER444] (thesis, PDF, in no collection you may read)");
+  assert.match(await search("rural"), /\[1\/PAPER222\] \(thesis, PDF, in Review\)$/);
+  assert.match(
+    await search("universite antananarivo"),
+    /PAPER222[^]*PAPER333[^]*PAPER444|PAPER333[^]*PAPER222[^]*PAPER444/,
+  );
+  assert.equal(await search("nothing like it"), "No papers found.");
+  await assert.rejects(search("?!"), /needs a word/);
+  // Its details, but neither the name of a collection that is not allowed...
+  const details = await call("paper_details", { papers: ["1/PAPER444"] });
+  assert.match(details, /title: Unpublished thesis[^]*PDF: yes\n\(in no collection you may read\)$/);
+  assert.doesNotMatch(found + details, /Private/);
+  // ...nor what is in it.
+  const only = /only its details are given/;
+  await assert.rejects(call("paper_read", { paper: "1/PAPER444" }), only);
+  await assert.rejects(call("paper_read", { paper: `1/${closed.pdf.key}` }), only);
+  await assert.rejects(call("highlights_read", { paper: "1/PAPER444" }), only);
+  await assert.rejects(
+    call("highlights_propose", proposal([passage("We interviewed")], { paper: "1/PAPER444" })),
+    only,
+  );
+  await assert.rejects(call("papers_list", { collection: "1/CLOSED22" }), /No collection/);
+  await assert.rejects(call("table_read", { collection: "1/CLOSED22" }), /No collection/);
+  assert.deepEqual([globalThis.__opened, passes("PDFER444")], [[], []]);
+});
+
+test("a group library is not searched, nor what is in the trash", async () => {
+  globalThis.__z.set("mcp-can-list", true);
+  closed.item.libraryID = 7;
+  open.item.deleted = true;
+  const found = await call("library_search", { search: "rakoto" });
+  assert.match(found, /PAPER333/);
+  assert.doesNotMatch(found, /PAPER222|PAPER444/);
+  await assert.rejects(call("paper_details", { papers: ["7/PAPER444"] }), /No paper/);
 });
 
 test("with nothing allowed, or after a collection is removed, nothing is seen", async () => {
@@ -591,6 +638,7 @@ test("proposing is the only tool that is not read-only, and none edits or delete
     [
       ["collections_list", true],
       ["papers_list", true],
+      ["library_search", true],
       ["paper_details", true],
       ["paper_read", true],
       ["table_read", true],
@@ -600,4 +648,17 @@ test("proposing is the only tool that is not read-only, and none edits or delete
   );
   // Highlights are only made, by the one function for it; what edits or deletes is not reachable.
   assert.doesNotMatch(outputFiles[0].text, /saveFromJSON|eraseTx|saveTx|editAnnotation|deleteAnnotation/);
+});
+
+test("a namespace goes before every column, only when the researcher uses them", async () => {
+  const send = (namespace) =>
+    call("highlights_propose", proposal([passage("we interviewed thirty-four teachers")], { namespace }));
+  await assert.rejects(send("Study"), /does not group columns by namespace/);
+  globalThis.__z.set("namespaces-enabled", true);
+  globalThis.__z.set("namespaces", '["Study"]');
+  await assert.rejects(send("a:b"), /no colon/);
+  assert.doesNotMatch(await send("Study"), /is not one of/);
+  assert.deepEqual(passes().at(-1).columns, ["Study:Method"]);
+  assert.match(await send("Other"), /“Other” is not one of the researcher's namespaces/);
+  assert.equal(globalThis.__z.get("namespaces"), '["Study"]');
 });

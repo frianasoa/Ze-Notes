@@ -62,6 +62,8 @@ export function showTab(spec: TabSpec): void {
   });
 }
 
+export const hostIsOpen = (): boolean => Boolean(host && !host.closed);
+
 /** Closes the window, at shutdown. */
 export function closeHost(): void {
   if (host && !host.closed) host.close();

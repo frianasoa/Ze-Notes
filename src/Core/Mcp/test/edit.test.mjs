@@ -130,6 +130,18 @@ test("nothing is corrected until the researcher allows it, nor outside their col
   assert.equal(paper.saves, 0);
 });
 
+test("a paper a program brought in from the library, or only sees listed, is not corrected", async () => {
+  const fields = [{ field: "pages", now: "", to: "75-89" }];
+  globalThis.__z.set("mcp-can-list", true);
+  const listed = chapter("CLOSED33", 2, { title: "Private" });
+  await assert.rejects(call({ paper: "1/CLOSED33", fields }), /only its details are given/);
+  M.McpPrefs.addBroughtIn(["1/BROUGHT2"]);
+  const brought = chapter("BROUGHT2", 1, { title: "Shared" });
+  await assert.rejects(call({ paper: "1/BROUGHT2", fields }), /added from the researcher's library/);
+  assert.deepEqual([listed.saves, brought.saves], [0, 0]);
+  assert.match(await call({ fields }), /^1 change made/);
+});
+
 test("fields are filled in, replaced and emptied in one save, and the old values given", async () => {
   const answer = await call({
     fields: [

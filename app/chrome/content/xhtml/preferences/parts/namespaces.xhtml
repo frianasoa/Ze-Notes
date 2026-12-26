@@ -1,0 +1,58 @@
+<html:div class="setting-part" xmlns:html="http://www.w3.org/1999/xhtml">
+<div id="namespaces-settings" xmlns="http://www.w3.org/1999/xhtml">
+<style>
+  #namespaces-settings td:first-child { white-space: nowrap; width: 1%; padding-right: 1em; vertical-align: top; }
+  #namespaces-settings .ns-info { opacity: 0.6; cursor: help; }
+  #namespaces-settings input[type="checkbox"] { min-width: 0; width: auto; }
+  #namespaces-settings select { min-width: 12em; width: auto; }
+  #namespaces-settings ul { margin: 0; padding: 0; list-style: none; max-height: 14em; overflow-y: auto; }
+  #namespaces-settings li { display: flex; flex-wrap: wrap; gap: 0.4em; align-items: baseline; padding: 0.2em 0; }
+  #namespaces-settings li label { display: flex; gap: 0.4em; align-items: baseline; overflow-wrap: anywhere; }
+  #namespaces-settings .ns-columns svg { vertical-align: -2px; }
+  #namespaces-settings button { min-width: 0; width: auto; margin: 0; }
+  #namespaces-settings .ns-rename { border: 0; background: none; padding: 0 0.3em; opacity: 0.6; }
+  #namespaces-settings .ns-rename:hover, #namespaces-settings .ns-rename:focus-visible { opacity: 1; }
+  #namespaces-settings .ns-rename[hidden] { display: none; }
+  #namespaces-settings .ns-edit { display: flex; gap: 0.4em; width: 100%; }
+  #namespaces-settings .ns-edit input { flex: 1; min-width: 0; width: 0; }
+  #namespaces-settings .ns-says { opacity: 0.8; }
+</style>
+<table class="zn-settings1">
+  <tr>
+    <td>
+      <label for="namespaces-enabled"
+             title="A tag such as “Study1:analysis” is then the column “analysis” in the group “Study1”. The tags themselves are not changed.">Group columns by namespace <span class="ns-info">ⓘ</span></label>
+    </td>
+    <td>
+      <input class="zenotes-values" id="namespaces-enabled" data-key="namespaces-enabled" type="checkbox" />
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <label title="What comes before the first colon in the tags of your notes and highlights. Tick those that are namespaces; the other tags stay as they are, colon included.">Namespaces <span class="ns-info">ⓘ</span></label>
+    </td>
+    <td>
+      <ul id="namespaces-list"></ul>
+    </td>
+  </tr>
+  <tr>
+    <td><label for="namespaces-header">Header</label></td>
+    <td>
+      <select class="zenotes-values" id="namespaces-header" data-key="namespaces-header">
+        <option value="stacked">Two rows</option>
+        <option value="single">One row</option>
+      </select>
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <label for="namespaces-zip-headings"
+             title="In the zip of one document per paper: the namespace as a heading, its columns as subheadings. Off, each column's heading is “Study1: Results”. Leave it off for programs that read these documents by their headings, such as Clew.">Headings in zip <span class="ns-info">ⓘ</span></label>
+    </td>
+    <td>
+      <input class="zenotes-values" id="namespaces-zip-headings" data-key="namespaces-zip-headings" type="checkbox" />
+    </td>
+  </tr>
+</table>
+</div>
+</html:div>

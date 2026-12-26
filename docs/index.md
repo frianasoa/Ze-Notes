@@ -197,15 +197,19 @@ Give each page only the permissions it needs. Treat the token like a password: i
 
 | Field | Description |
 |-------|-------------|
-| Legacy display | Shows a table similar to version 0, without the fieldset |
-| Hide note/annotation icons | Removes the note and annotation icons from the table |
-| Main comment label | The label used for the main comment |
-| Untagged column label | The label of the column holding notes and annotations without tags (default "Untagged") |
+| Display | How notes and highlights look in the table. **Flat** (default): a line beside each. Under "Older", **Boxes**: a frame around each, with its icon; **Boxes without icons**; **Legacy**: similar to version 0, without the frames. If you had ticked "Legacy display" or "Hide note/annotation icons" in an earlier version, you keep that display until you choose another |
 | Highlight opacity | The background opacity of highlighted quotes |
 | Notes background color | The background color of notes |
-| Show column sorter | Keeps the column sorter visible even when no column is hidden. Useful when you have many tags |
+
+Under **Advanced**:
+
+| Field | Description |
+|-------|-------------|
+| Main comment label | The label used for the main comment |
+| Untagged column label | The label of the column holding notes and annotations without tags (default "Untagged") |
 | Column prefix | Text added before each column heading |
 | Column suffix | Text added after each column heading |
+| Show column sorter | Keeps the column sorter visible even when no column is hidden. Useful when you have many tags |
 | Allow duplicate rows | Allows the same row to appear more than once |
 
 ![Table display settings](./images/settings-table-display.png)

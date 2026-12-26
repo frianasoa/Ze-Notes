@@ -10,6 +10,9 @@ window.ZeNotes_Preferences = {
     await this.initclaudemodels();
     await this.initactions();
     await this.initvalues();
+    // Not chosen yet: what the older settings amount to (src/Core/Display.ts)
+    document.getElementById("display").value = Zotero.AppBase.Engine.Core.Display.mode();
+    this.initaccordions();
     await this.initcustomailist();
     await this.inittesseractcorrectionaimodel();
     await ZeNotes_Bridge.init();
@@ -19,6 +22,13 @@ window.ZeNotes_Preferences = {
       await ZeNotes_Mcp.init();
     } catch (e) {
       Zotero.log("ZeNotes MCP settings: " + e);
+    }
+    // Namespaces: parts/namespaces.js, on its own for the same reason.
+    try {
+      Services.scriptloader.loadSubScript(Zotero.AppBase.rootURI + "chrome/content/xhtml/preferences/parts/namespaces.js", window);
+      await ZeNotes_Namespaces.init();
+    } catch (e) {
+      Zotero.log("ZeNotes namespaces settings: " + e);
     }
     this.loaded();
   },
@@ -189,6 +199,27 @@ window.ZeNotes_Preferences = {
     {
       elt.value = Zotero.AppBase.Engine.Core.ZPrefs.get(key);
     }
+  },
+
+  // Zotero's search finds the words of a closed accordion but leaves it closed: open while they are searched
+  initaccordions() {
+    const search = document.getElementById("prefs-search");
+    if (!search) return;
+    const follow = () => {
+      const words = search.value.trim().toLowerCase();
+      document.querySelectorAll("#zenotes-preferences details").forEach((details) => {
+        const found = words !== "" && details.textContent.toLowerCase().includes(words);
+        if (found && !details.open) {
+          details.open = true;
+          details.dataset.found = "true";
+        } else if (!found && details.dataset.found) {
+          details.open = false;
+          delete details.dataset.found;
+        }
+      });
+    };
+    search.addEventListener("command", follow);
+    follow();
   },
 
   async initvalues() {

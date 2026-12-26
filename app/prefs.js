@@ -5,6 +5,16 @@ pref("extensions.zenotes.v1.default-columns", "[\"source\", \"journal\", \"title
 pref("extensions.zenotes.v1.allow-duplicate-rows", "false");
 pref("extensions.zenotes.v1.notes-bg-color", "#ffffff");
 
+// Columns grouped by namespace (src/Core/Namespaces). Off, with no prefix taken for a namespace.
+pref("extensions.zenotes.v1.namespaces-enabled", false);
+pref("extensions.zenotes.v1.namespaces", "[]");
+pref("extensions.zenotes.v1.namespaces-header", "stacked");
+pref("extensions.zenotes.v1.namespaces-zip-headings", false);
+
+// Subcollections in the table (src/Core/Sections): together, sections or tabs.
+pref("extensions.zenotes.v1.subcollections", "together");
+pref("extensions.zenotes.v1.subcollections-zip-folders", false);
+
 // Browser bridge (src/Core/Bridge). Off, closed to every origin, read-only.
 pref("extensions.zenotes.v1.bridge-enabled", false);
 pref("extensions.zenotes.v1.bridge-port", "23120");

@@ -30,7 +30,7 @@
   <tr>
     <td>
       <label for="mcp-collection-new"
-             title="Programs see only these collections and those inside them.">Collections allowed <span class="mcp-info">ⓘ</span></label>
+             title="Programs read only what is in these collections and those inside them.">Collections allowed <span class="mcp-info">ⓘ</span></label>
     </td>
     <td>
       <div class="mcp-row">
@@ -38,6 +38,16 @@
         <button onclick="ZeNotes_Mcp.allow()">Add</button>
       </div>
       <ul id="mcp-collections"></ul>
+    </td>
+  </tr>
+
+  <tr>
+    <td>
+      <label for="mcp-can-list"
+             title="Programs can search My Library and see each paper's details, tags included, but not its PDF, notes or highlights. With “Add and organise” on, they can also put a paper in a collection allowed, where they can read it.">List whole library <span class="mcp-info">ⓘ</span></label>
+    </td>
+    <td>
+      <input class="zenotes-values" id="mcp-can-list" data-key="mcp-can-list" type="checkbox" />
     </td>
   </tr>
 
@@ -54,7 +64,7 @@
   <tr>
     <td>
       <label for="mcp-can-add"
-             title="Within the collections allowed: new references and their PDFs, new subcollections, and papers moved between them. Done at once; references are tagged “added by AI”. Nothing is deleted.">Add and organise <span class="mcp-info">ⓘ</span></label>
+             title="Within the collections allowed: new references and their PDFs, new subcollections, and papers added to them or moved between them. Done at once; references are tagged “added by AI”. Nothing is deleted.">Add and organise <span class="mcp-info">ⓘ</span></label>
     </td>
     <td>
       <input class="zenotes-values" id="mcp-can-add" data-key="mcp-can-add" type="checkbox" />

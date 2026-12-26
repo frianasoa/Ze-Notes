@@ -54,7 +54,8 @@ function fieldChange(paper: any, change: Args): Change & { id: number } {
   if (Library.oneLine(held) !== Library.oneLine(now)) {
     throw new ToolError(`Nothing was changed: ${name} is now ${quoted(held)}, not ${quoted(now)}.`);
   }
-  if (!to && name === "title") throw new ToolError("Nothing was changed: a reference keeps a title.");
+  if (!to && id === fieldFor(String(paper.itemType), "title"))
+    throw new ToolError("Nothing was changed: a reference keeps a title.");
   if (to === held) throw new ToolError(`Nothing was changed: ${name} is ${quoted(to)} already.`);
   return { id, line: `${name}: ${quoted(held)} → ${quoted(to)}`, make: () => paper.setField(id, to) };
 }
@@ -105,6 +106,11 @@ async function itemUpdate(args: Args, tell: Tell): Promise<string> {
     );
   }
   const paper = await Library.paperOf(text(args, "paper", 40, true));
+  if (McpPrefs.broughtIn().includes(Library.refOf(paper))) {
+    throw new ToolError(
+      "This paper was added from the researcher's library, where other work may rest on it, so it is not corrected from here. Tell the researcher what to correct.",
+    );
+  }
   if (!paper.isRegularItem()) throw new ToolError("That is a PDF by itself, not a reference: it has no details.");
   if (!(Zotero as any).Libraries.get(paper.libraryID)?.editable) throw new ToolError("That library cannot be edited.");
   // One at a time, so that a second call is held to what the first one wrote.

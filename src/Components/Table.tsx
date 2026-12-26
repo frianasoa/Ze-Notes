@@ -4,11 +4,17 @@ import Loading from "./Loading";
 import DataContext from "./DataContext";
 import Cell from "./Cell";
 import Actions from "../Core/Actions";
+import Display from "../Core/Display";
 import ZPrefs from "../Core/ZPrefs";
+import Namespaces, { GROUP_CLASS } from "../Core/Namespaces";
+import Sections from "../Core/Sections";
+import type { Grouping } from "../Core/Sections";
 import Menu from "./ContextMenu/Menu";
 import ColumnResizer from "./ColumnResizer";
 import MenuItems from "./MenuItems";
 import Dialog from "./Dialog/Dialog";
+import SectionTabs from "./SectionTabs";
+import SectionTitle from "./SectionTitle";
 import TablePrefs from "../Core/TablePrefs";
 import { useColumnDrag, useColumnWidths, useScrollPersistence, useTableFilter } from "./TableHooks";
 import styles from "./Table.module.css";
@@ -32,6 +38,8 @@ type TableProps = {
   sortkeys: Array<string>;
   hidekeys: Array<string>;
   rowhidekeys: Array<string>;
+  hidenamespaces: Array<string>;
+  grouping: Grouping | null;
   collectionid: string;
   collectionname: string;
   libraryid: string;
@@ -42,6 +50,8 @@ const Table: React.FC<TableProps> = ({
   sortkeys,
   hidekeys,
   rowhidekeys,
+  hidenamespaces,
+  grouping,
   collectionid,
   collectionname,
   libraryid,
@@ -70,6 +80,12 @@ const Table: React.FC<TableProps> = ({
     setCommonDialogState({ title: "", children: <p>Default</p>, isOpen: false, buttons: [] });
   };
 
+  const bySortKeys = (a: string, b: string) => {
+    const indexA = sortkeys.indexOf(a);
+    const indexB = sortkeys.indexOf(b);
+    return (indexA === -1 ? Infinity : indexA) - (indexB === -1 ? Infinity : indexB);
+  };
+
   /** Init column list */
   const createHeaders = () => {
     // set all existing columns, including tags
@@ -79,11 +95,7 @@ const Table: React.FC<TableProps> = ({
     let headers_ = allheaders_.filter((h: string) => !hidekeys.includes(h));
 
     // Sort
-    headers_ = headers_.sort((a: string, b: string) => {
-      const indexA = sortkeys.indexOf(a);
-      const indexB = sortkeys.indexOf(b);
-      return (indexA === -1 ? Infinity : indexA) - (indexB === -1 ? Infinity : indexB);
-    });
+    headers_ = Namespaces.arrange(headers_.sort(bySortKeys), hidenamespaces);
     if (headers_.length == 0) {
       headers_ = ["__no_column_selected__"];
     }
@@ -106,7 +118,7 @@ const Table: React.FC<TableProps> = ({
     return uniqueData;
   };
 
-  const uniqueData = makeDataUnique(data);
+  const uniqueData = grouping ? Sections.once(data) : makeDataUnique(data);
   const h = createHeaders();
   const [allHeaders, setAllHeaders] = useState<string[]>(h["allheaders"]);
   const [allRows, setAllRows] = useState<{ title?: string; itemid?: string; source?: string }[]>(
@@ -141,6 +153,40 @@ const Table: React.FC<TableProps> = ({
   // Filters
   const { filter } = useTableFilter(collectionid);
 
+  /** Columns grouped by namespace, when some have one */
+  const namespaced = Namespaces.view(headers, hidenamespaces);
+  const draggedInGroups = useRef({ column: "", whole: false });
+  const startDrag = (column: string, whole = false) => {
+    draggedInGroups.current = { column, whole };
+    handleDragStart(column);
+  };
+  const drop = (target: string) => {
+    if (!namespaced) return handleDrop(target);
+    const { column, whole } = draggedInGroups.current;
+    Namespaces.drop(collectionid, [...allHeaders].sort(bySortKeys), column, target, whole);
+  };
+
+  /** Papers by subcollection, when they are to be: a title above each, or a tab */
+  const isShown = (row: Record<string, any>) => {
+    const untagged = Namespaces.isEmptyRow(row, hidenamespaces);
+    return (
+      ((filter === "withouttags" && untagged) ||
+        (filter === "withtags" && !untagged) ||
+        filter === "all" ||
+        (filter === null && !untagged)) &&
+      !rowhidekeys.includes(String(row.id[0].text))
+    );
+  };
+  const shownData = grouping ? uniqueData.filter(isShown) : [];
+  const parts = grouping ? Sections.parts(shownData, grouping) : [];
+  const [tab, setTab] = useState(grouping?.tab ?? "");
+  const byTab = grouping?.mode === "tabs" && parts.length > 0;
+  const activePart = byTab ? parts.find(({ key }) => key === tab) : undefined;
+  const selectTab = (key: string) => {
+    setTab(key);
+    Sections.rememberTab(collectionid, key);
+  };
+
   const handleMenuClose = () => {
     MenuItems.resetmain(MenuItems.main);
   };
@@ -167,16 +213,13 @@ const Table: React.FC<TableProps> = ({
 
   const [showSorter, setShowSorter] = useState(false);
   useEffect(() => {
-    const legacydisplay = String(ZPrefs.get("legacy-display", false)).toUpperCase() === "TRUE";
-    const hidemainlegend = String(ZPrefs.get("hide-main-legend", false)).toUpperCase() === "TRUE";
-
-    if (legacydisplay) {
-      setTBodyStyle(styles.legacytbody);
-    } else if (hidemainlegend) {
-      setTBodyStyle(styles.hidemainlegend);
-    } else {
-      setTBodyStyle(styles.tbody);
-    }
+    const displays = {
+      flat: styles.flat,
+      boxes: styles.tbody,
+      "no-icons": styles.hidemainlegend,
+      legacy: styles.legacytbody,
+    };
+    setTBodyStyle(displays[Display.mode()]);
   }, []);
 
   const openTranslationDialog = (value: any) => {
@@ -254,6 +297,11 @@ const Table: React.FC<TableProps> = ({
       datafiltermenu[index].textColor = "#0874ec";
       datafiltermenu[index].iconColor = "#0874ec";
     }
+
+    headerMenuItems.namespaces = Namespaces.menu(collectionid, hidenamespaces);
+    headerMenuItems.subcollections = Sections.menu(String(collectionid));
+    // A namespace's title is no column to hide
+    headerMenuItems.hidecolumns.label = event.currentTarget.dataset.namespace === undefined ? "Hide column" : "";
 
     headerMenuItems.exportas = {
       label: "Export",
@@ -335,7 +383,70 @@ const Table: React.FC<TableProps> = ({
 
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState("");
+  const mainCommentLabel = String(ZPrefs.get("main-comment-label", ""));
   const tableBgColor = String(ZPrefs.get("notes-bg-color", "#ffffff"));
+
+  const renderRow = (row: Record<string, any>, key: React.Key, attributes: Record<string, any> = {}) => (
+    <tr
+      className={styles.tr}
+      key={key}
+      style={{
+        height: "1px",
+        // Hide rows that don't match the filter, or are in another tab
+        display: isShown(row) && (!activePart || activePart.rows.includes(row)) ? "" : "none",
+      }}
+      {...attributes}
+    >
+      {headers
+        .filter((i: string) => i !== "__no_column_selected__")
+        .map((header: string) => (
+          <Cell
+            key={header}
+            data={row[header]}
+            dataset={{
+              column: header,
+              collectionid: collectionid,
+              libraryid: libraryid,
+              itemid: row.id[0].text,
+              itemtype: row.itemtype,
+              zpaths: JSON.stringify(row.zpaths),
+              title: 'Resize column "' + header + '"',
+            }}
+          />
+        ))}
+    </tr>
+  );
+
+  const renderRows = () => {
+    if (byTab) {
+      return uniqueData.map((row, index) =>
+        renderRow(row, index, {
+          "data-sections": parts
+            .filter(({ rows }) => rows.includes(row))
+            .map(({ key }) => key)
+            .join(" "),
+        }),
+      );
+    }
+    if (parts.length === 0) return uniqueData.map((row, index) => renderRow(row, index));
+    return parts.flatMap(({ key, name, rows }, index) => [
+      <SectionTitle
+        key={key}
+        name={name}
+        count={rows.length}
+        index={index}
+        columns={headers.filter((h) => h !== "__no_column_selected__")}
+      />,
+      ...rows.map((row) =>
+        renderRow(row, `${key}-${row.id[0].text}`, {
+          "data-section": index,
+          // A paper of two sections is given once to what reads the whole table
+          "data-repeated": parts.slice(0, index).some((part) => part.rows.includes(row)) ? "true" : undefined,
+        }),
+      ),
+    ]);
+  };
+
   return (
     <DataContext.Provider
       value={{
@@ -395,6 +506,28 @@ const Table: React.FC<TableProps> = ({
           {
             position: relative;
           }
+
+          .${styles.flat} .sub-legend[data-legend=${JSON.stringify(mainCommentLabel)}] {
+            display: none;
+          }
+
+          ${parts
+            .map(
+              (_, index) =>
+                `table.main-table tr[data-section="${index}"] > td:first-child {
+                  border-left: 3px solid rgb(${Sections.colourOf(index)});
+                }`,
+            )
+            .join("\n")}
+
+          table.main-table tr.zn-section > td {
+            border-left-width: 0;
+            border-right-width: 0;
+            font-weight: bold;
+            white-space: nowrap;
+          }
+
+          ${namespaced?.css ?? ""}
         `}
       </style>
       {currentHideKeys.length === 0 && showSorter ? (
@@ -438,17 +571,58 @@ const Table: React.FC<TableProps> = ({
           </thead>
         </table>
       ) : (
-        <table className="main-table" ref={tableRef} data-collectionname={collectionname} data-libraryid={libraryid}>
+        <table
+          className={`main-table${namespaced ? (namespaced.stacked ? " zn-stacked" : " zn-names") : ""}`}
+          ref={tableRef}
+          data-collectionname={collectionname}
+          data-libraryid={libraryid}
+          data-tabs={byTab && !activePart ? JSON.stringify(parts.map(({ key, name }) => ({ key, name }))) : undefined}
+        >
+          {namespaced?.caption && <caption>{namespaced.caption}</caption>}
           <thead>
+            {namespaced?.stacked && (
+              <tr className={styles.tr}>
+                {headers.map((header: string) => {
+                  const { name, first, last, alone } = namespaced.groupCell(header);
+                  return (
+                    <th
+                      key={header}
+                      className={`${GROUP_CLASS}${first ? " zn-first" : ""}`}
+                      draggable
+                      onDragStart={() => startDrag(header, true)}
+                      onDragOver={handleDragOver}
+                      onDrop={() => drop(header)}
+                      onContextMenu={handleHeaderContextMenu}
+                      title={name}
+                      data-column={header}
+                      data-namespace={name}
+                      data-filter={filter}
+                      data-collectionid={collectionid}
+                      data-libraryid={libraryid}
+                      style={{
+                        backgroundColor: tableBgColor,
+                        backgroundImage: namespaced.tintOf(header),
+                        borderLeft: first ? undefined : 0,
+                        borderRight: last ? undefined : 0,
+                        whiteSpace: alone ? "normal" : "nowrap",
+                        zIndex: first && !alone ? 5 : undefined,
+                      }}
+                    >
+                      {first ? name : ""}
+                    </th>
+                  );
+                })}
+              </tr>
+            )}
             <tr className={styles.tr}>
               {headers.map((header: string) => (
                 <th
                   key={header}
                   className={header.replace(/[^a-zA-Z0-9-_]/g, "_")}
                   draggable
-                  onDragStart={() => handleDragStart(header)}
+                  onDragStart={() => startDrag(header)}
                   onDragOver={handleDragOver}
-                  onDrop={() => handleDrop(header)}
+                  onDrop={() => drop(header)}
                   onContextMenu={handleHeaderContextMenu}
                   data-column={header}
                   data-filter={filter}
@@ -459,6 +633,7 @@ const Table: React.FC<TableProps> = ({
                     color: columnFgColors[header] || "inherit",
                     padding: "0.1em",
                     backgroundColor: columnBgColors[header] || tableBgColor,
+                    backgroundImage: columnBgColors[header] ? undefined : namespaced?.tintOf(header),
                     backgroundClip: "content-box",
                   }}
                 >
@@ -467,7 +642,7 @@ const Table: React.FC<TableProps> = ({
                     className="no-export-wrapper"
                   >
                     {getAffix("prefix", data[0][header])}
-                    {header}
+                    {namespaced ? namespaced.titleOf(header) : header}
                     {getAffix("suffix", data[0][header])}
                   </div>
                   <ColumnResizer
@@ -482,43 +657,7 @@ const Table: React.FC<TableProps> = ({
               ))}
             </tr>
           </thead>
-          <tbody className={tBodyStyle}>
-            {uniqueData.map((row, index) => (
-              <tr
-                className={styles.tr}
-                key={index}
-                style={{
-                  height: "1px",
-                  display:
-                    ((filter === "withouttags" && row.NoTags === "true") ||
-                      (filter === "withtags" && row.NoTags !== "true") ||
-                      filter === "all" ||
-                      (filter === null && row.NoTags !== "true")) &&
-                    !rowhidekeys.includes(String(row.id[0].text))
-                      ? ""
-                      : "none", // Hide rows that don't match the filter
-                }}
-              >
-                {headers
-                  .filter((i: string) => i !== "__no_column_selected__")
-                  .map((header: string) => (
-                    <Cell
-                      key={header}
-                      data={row[header]}
-                      dataset={{
-                        column: header,
-                        collectionid: collectionid,
-                        libraryid: libraryid,
-                        itemid: row.id[0].text,
-                        itemtype: row.itemtype,
-                        zpaths: JSON.stringify(row.zpaths),
-                        title: 'Resize column "' + header + '"',
-                      }}
-                    />
-                  ))}
-              </tr>
-            ))}
-          </tbody>
+          <tbody className={tBodyStyle}>{renderRows()}</tbody>
         </table>
       )}
 
@@ -526,9 +665,9 @@ const Table: React.FC<TableProps> = ({
         items={mainMenuItems}
         handleClick={handleClick}
         handleClose={handleMenuClose}
-        targetSelector=".target-element"
+        targetSelector=".main-table .target-element"
       />
-      <Menu items={headerMenuItems} handleClick={handleHeaderClick} targetSelector="th" />
+      <Menu items={headerMenuItems} handleClick={handleHeaderClick} targetSelector=".main-table th" />
 
       <Dialog
         title={translationDialogState.title}
@@ -547,6 +686,16 @@ const Table: React.FC<TableProps> = ({
       >
         {commonDialogState.children}
       </Dialog>
+
+      {byTab && (
+        <SectionTabs
+          parts={parts}
+          total={shownData.length}
+          active={activePart?.key ?? ""}
+          onSelect={selectTab}
+          tableRef={tableRef}
+        />
+      )}
 
       <Loading visible={isLoading} message={loadingMessage} />
       <Shortcuts />

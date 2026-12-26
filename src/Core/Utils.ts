@@ -49,6 +49,15 @@ const Utils = {
     }
   },
 
+  // Zotero's own markup in titles is kept as such; anything else shows as text
+  sanitizefield(html: string) {
+    return sanitizeHtml(html, {
+      allowedTags: ["i", "b", "sub", "sup", "span"],
+      allowedAttributes: {},
+      disallowedTagsMode: "recursiveEscape",
+    });
+  },
+
   sanitizeannotation(html: string) {
     const clean = sanitizeHtml(html, {
       allowedTags: sanitizeHtml.defaults.allowedTags.concat(["br"]),

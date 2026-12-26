@@ -1,6 +1,8 @@
 import { Document, Packer, Table, TableCell, TableRow, TextRun, ImageRun, Paragraph, IImageOptions } from "docx";
 import Html2Docx from "./Html2Docx";
 import HtmlElements from "./HtmlElements";
+import { spans } from "../Namespaces/exports";
+import { isTitleRow, split } from "../Sections/exports";
 
 const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
@@ -10,14 +12,44 @@ const Docx = {
 
   inlineElements: HtmlElements.inlineElements,
 
-  async start(table: HTMLTableElement): Promise<Blob> {
+  /** `byTab`: a table for each section, under its name, rather than their titles in one table. */
+  async start(table: HTMLTableElement, byTab = false): Promise<Blob> {
+    const parts = byTab ? split(table) : null;
+    const children: (Paragraph | Table)[] = [];
+    if (parts) {
+      for (const part of parts) {
+        children.push(new Paragraph({ text: part.name, heading: Html2Docx.headingMap["h1"] as any }));
+        children.push(await this.table(part.table));
+        children.push(new Paragraph({}));
+      }
+    } else {
+      children.push(await this.table(table));
+    }
+
+    const doc = new Document({
+      sections: [{ children }],
+    });
+
+    const docxBuffer = await Packer.toBlob(doc);
+    return new Blob([docxBuffer], {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+  },
+
+  async table(table: HTMLTableElement): Promise<Table> {
     const rows = Array.from(table.rows) as HTMLTableRowElement[];
+    const groups = spans(table);
     const docRows = await Promise.all(
-      rows.map(async (row) => {
+      rows.map(async (row, index) => {
+        // The namespaces' titles, each over the columns of its own
+        const over = index === 0 && groups.length > 0 ? groups : null;
+        const cells = over ? over.map(({ start }) => row.cells[start]) : Array.from(row.cells);
         const docCells = await Promise.all(
-          Array.from(row.cells).map(
-            async (cell) =>
+          cells.map(
+            async (cell, i) =>
               new TableCell({
+                ...(over ? { columnSpan: over[i].columns } : {}),
+                ...(isTitleRow(row) ? { columnSpan: (cell as HTMLTableCellElement).colSpan } : {}),
                 children: await Html2Docx.parse(cell as HTMLTableCellElement),
               }),
           ),
@@ -26,14 +58,7 @@ const Docx = {
       }),
     );
 
-    const doc = new Document({
-      sections: [{ children: [new Table({ rows: docRows })] }],
-    });
-
-    const docxBuffer = await Packer.toBlob(doc);
-    return new Blob([docxBuffer], {
-      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    });
+    return new Table({ rows: docRows });
   },
 
   /**

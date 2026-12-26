@@ -27,7 +27,12 @@
   let running = false;
 
   $("paper").textContent = io.title;
-  $("columns").value = io.defaults.columns;
+  const columns = window.ZeReading.mountColumns(io, {
+    input: $("columns"),
+    box: $("namespace-box"),
+    choices: $("namespace"),
+  });
+  columns.set(io.defaults.columns.split(",").map((c) => c.trim()).filter(Boolean));
   $("instruction").value = io.defaults.instruction;
   $("language").value = io.defaults.language;
   $("paraphrase").checked = io.defaults.paraphrase;
@@ -135,7 +140,7 @@
       return {
         aiId: ai ? ai.id : "",
         ai: ai ? `${ai.label} (${ai.detail})` : "",
-        columns: $("columns").value.split(",").map((c) => c.trim()).filter(Boolean),
+        columns: columns.get(),
         instruction: $("instruction").value.trim(),
         comment: window.ZeReading.commentOf(commentInputs),
         ...(isClaude() ? { thinking: claude.thinking() } : {}),
@@ -143,7 +148,7 @@
     },
     set(settings) {
       window.ZeReading.applySettings(settings, {
-        columnsInput: $("columns"),
+        columns,
         instructionInput: $("instruction"),
         comment: commentInputs,
         provider,
@@ -192,7 +197,8 @@
       extras: window.ZeReading.claudeExtras(isClaude(), claude, false),
     });
   }
-  for (const id of ["columns", "instruction", "language", "paraphrase", "translation"]) {
+  columns.onChange(updateSettingsLine);
+  for (const id of ["instruction", "language", "paraphrase", "translation"]) {
     $(id).addEventListener("input", updateSettingsLine);
     $(id).addEventListener("change", updateSettingsLine);
   }
@@ -633,7 +639,8 @@
         {
           provider: provider ? provider.value() : "",
           instruction: $("instruction").value.trim(),
-          columns: $("columns").value,
+          columns: columns.get().join(", "),
+          namespace: columns.namespace(),
           ...window.ZeReading.commentOf(commentInputs),
           thinking: claude.thinking(),
         },

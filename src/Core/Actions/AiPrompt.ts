@@ -40,7 +40,7 @@ const AiPrompt = {
     const table = td.closest("table");
     const columnIndex = td.cellIndex;
 
-    table.querySelectorAll("tr").forEach((row: any) => {
+    table.querySelectorAll("tr:not(.zn-section):not([data-repeated])").forEach((row: any) => {
       const targettd = row.cells[columnIndex];
       if (targettd) {
         tr.appendChild(targettd.cloneNode(true));

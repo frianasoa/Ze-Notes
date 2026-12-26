@@ -101,7 +101,7 @@ const PromptFormat = {
 
   table(element: HTMLElement) {
     const rows: any[] = [];
-    (element.querySelectorAll("tr") as NodeListOf<HTMLElement>).forEach((tr) => {
+    (element.querySelectorAll("tr:not(.zn-section):not([data-repeated])") as NodeListOf<HTMLElement>).forEach((tr) => {
       rows.push(this.row(tr));
     });
     return rows;

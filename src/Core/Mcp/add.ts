@@ -145,6 +145,13 @@ export function sameWork(a: string[], b: string[]): boolean {
   return a.some((mark) => b.includes(mark));
 }
 
+/** A reference's title or date by whatever name its type has for it: a law's are nameOfAct and dateEnacted. */
+export function baseOf(reference: Reference, base: "title" | "date"): string {
+  const typeID: number | false = Z.ItemTypes.getID(reference["itemType"]);
+  const own: number | false = typeID && Z.ItemFields.getFieldIDFromTypeAndBase(typeID, base);
+  return String((own && reference[Z.ItemFields.getName(own)]) || reference[base] || "");
+}
+
 const yearOf = (date: unknown): string => /\b(1[5-9]|20)\d\d\b/.exec(String(date ?? ""))?.[0] ?? "";
 
 const marksOfReference = (r: Reference): string[] =>
@@ -152,16 +159,16 @@ const marksOfReference = (r: Reference): string[] =>
     doi: String(r["DOI"] ?? ""),
     // A chapter carries its book's ISBN, which does not make two chapters one.
     isbn: r["itemType"] === "book" ? String(r["ISBN"] ?? "") : "",
-    title: String(r["title"] ?? ""),
+    title: baseOf(r, "title"),
     author: String(r["creators"]?.[0]?.lastName ?? r["creators"]?.[0]?.name ?? ""),
-    year: yearOf(r["date"]),
+    year: yearOf(baseOf(r, "date")),
   });
 
 const marksOfItem = (item: any): string[] =>
   marksOf({
     doi: String(item.getField("DOI") || ""),
     isbn: item.itemType === "book" ? String(item.getField("ISBN") || "") : "",
-    title: String(item.getField("title") || ""),
+    title: String(item.getField("title", false, true) || ""),
     author: String(item.getCreators()[0]?.lastName ?? ""),
     year: yearOf(item.getField("date", true, true)),
   });
@@ -227,13 +234,13 @@ export async function collectionIn(parent: any, name: string): Promise<{ collect
   return { collection, made: true };
 }
 
-/** Takes papers out of one collection and into another, all at once. Their other collections stay. */
-export async function movePapers(papers: any[], from: any, to: any): Promise<void> {
+/** Puts papers into a collection, all at once, and takes them out of `from` when it is given. Their others stay. */
+export async function putPapers(papers: any[], to: any, from?: any): Promise<void> {
   if (!Z.Libraries.get(to.libraryID)?.editable) throw new ToolError("That library cannot be edited.");
   await Zotero.DB.executeTransaction(async () => {
     for (const paper of papers) {
       paper.addToCollection(to.id);
-      paper.removeFromCollection(from.id);
+      if (from) paper.removeFromCollection(from.id);
       await paper.save({ skipDateModifiedUpdate: true });
     }
   });

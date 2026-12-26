@@ -6,6 +6,8 @@
  * offered again, in either window. The writing language starts as Ze-Notes' own translation
  * language (`translation-language`), so a person who set one is not asked twice.
  */
+import { isOn, names, tick, ticked } from "../Namespaces/names";
+import { inNamespace } from "../Namespaces/split";
 import ZPrefs from "../ZPrefs";
 import Languages from "../Translation/Languages";
 import { asThinking } from "./claude";
@@ -22,6 +24,8 @@ export interface FormChoice {
   instruction: string;
   /** As typed: comma-separated. */
   columns: string;
+  /** The namespace chosen for them, in `columns` already; a new one is ticked in the settings when it is used. */
+  namespace?: string;
   language: string;
   paraphrase: boolean;
   translation: boolean;
@@ -57,7 +61,15 @@ export function defaultChoice(): FormChoice {
   };
 }
 
+/** The namespaces to choose from, `null` when the table is not grouped by them, and how one is put before a column. */
+export const namespaceForm = () => ({
+  // A name with a comma cannot be typed in a list cut at commas.
+  namespaces: isOn() ? ticked().filter((n) => !n.includes(",")) : null,
+  inNamespace: (column: string, namespace: string): string => inNamespace(column, namespace, names()),
+});
+
 export function rememberChoice(choice: FormChoice): void {
+  if (choice.namespace && isOn() && !ticked().includes(choice.namespace)) tick(choice.namespace, true);
   ZPrefs.set("reading-provider", choice.provider);
   ZPrefs.set("reading-instruction", choice.instruction);
   ZPrefs.set("reading-columns", choice.columns);

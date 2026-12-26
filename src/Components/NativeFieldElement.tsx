@@ -1,4 +1,5 @@
 import React from "react";
+import Utils from "../Core/Utils";
 
 type NativeFieldElementProps = {
   item: Record<string, any>;
@@ -6,9 +7,11 @@ type NativeFieldElementProps = {
 
 const NativeFieldElement: React.FC<NativeFieldElementProps> = ({ item }) => {
   return (
-    <div className="no-export-wrapper zcontent" data-legend="Field value">
-      {item.text}
-    </div>
+    <div
+      className="no-export-wrapper zcontent"
+      data-legend="Field value"
+      dangerouslySetInnerHTML={{ __html: Utils.sanitizefield(String(item.text ?? "")) }}
+    />
   );
 };
 

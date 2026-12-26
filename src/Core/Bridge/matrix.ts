@@ -20,22 +20,7 @@
 import Data from "../Data";
 import TablePrefs from "../TablePrefs";
 import ZPrefs from "../ZPrefs";
-
-/** Row fields `Data.format` always sets; everything else on a row is a tag column. */
-const NATIVE_FIELDS = new Set([
-  "id",
-  "itemid",
-  "itemtype",
-  "key",
-  "title",
-  "date",
-  "journal",
-  "bookTitle",
-  "publisher",
-  "source",
-  "zpaths",
-  "NoTags",
-]);
+import { NATIVE_FIELDS } from "../Namespaces/split";
 
 export interface MatrixCell {
   type: "note" | "annotation" | "empty";

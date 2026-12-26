@@ -15,7 +15,7 @@ import { createXULElement } from "../../globals";
 import { readingAis } from "./ai";
 import type { NotUsable, ReadingAi } from "./ai";
 import { showReader, withReader } from "./background";
-import { defaultChoice, layout, passChoiceOf, rememberChoice, usedSettings } from "./choice";
+import { defaultChoice, layout, namespaceForm, passChoiceOf, rememberChoice, usedSettings } from "./choice";
 import { showTab } from "./host";
 import type { FormChoice } from "./choice";
 import { forget, globalHistory, historyOf, recordUse } from "./history";
@@ -47,6 +47,9 @@ export interface PaperRow {
 export interface BatchController {
   title: string;
   defaults: FormChoice;
+  /** The namespaces offered for the columns (`choice.ts`). */
+  namespaces: string[] | null;
+  inNamespace(column: string, namespace: string): string;
   /** Which folds were open, kept between openings. */
   layout: typeof layout;
   papers(): Promise<PaperRow[]>;
@@ -226,6 +229,7 @@ function controllerFor(title: string, scope: string, inherit: string[], items: a
   return {
     title,
     defaults: defaultChoice(),
+    ...namespaceForm(),
     layout,
     async papers() {
       const rows: PaperRow[] = [];

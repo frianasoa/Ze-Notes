@@ -3,10 +3,13 @@
  *
  * Every lookup a tool makes goes through here, and every one starts from the collections the person
  * allowed in the settings (`prefs.ts`), each with the collections inside it. Anything else is
- * answered as if it did not exist, so a program cannot even learn that a key is there.
+ * answered as if it did not exist, so a program cannot even learn that a key is there. With "List
+ * whole library" on, the papers of My Library can be listed too: `listedPaperOf` gives those, for
+ * their details alone, and `paperOf` stays the way to anything read in a paper or changed.
  *
  * Papers and collections go out as `<library>/<key>`, so a group library's are told apart.
  */
+import { fold } from "../Reading/locate";
 import { withReader } from "../Reading/background";
 import { readPages } from "../Reading/text";
 import type { ReadPage } from "../Reading/text";
@@ -101,17 +104,69 @@ export const placesOf = (item: any): string[] =>
     .filter(isAllowed)
     .map(pathOf);
 
+/** True when the paper's details may be given though it is in no collection allowed. */
+export const isListed = (item: any): boolean =>
+  McpPrefs.canList() && item.libraryID === (Zotero.Libraries as any).userLibraryID;
+
+/** A paper that may be read: one in a collection allowed. */
 export async function paperOf(ref: string): Promise<any> {
+  const paper = await listedPaperOf(ref);
+  if (isWithin(paper)) return paper;
+  throw new ToolError(
+    `${titleOf(paper)} [${refOf(paper)}] is in the library, but in no collection you may read: only its details are given. papers_add puts it in one.`,
+  );
+}
+
+/** A paper whose details may be given: one that may be read, or listed. */
+export async function listedPaperOf(ref: string): Promise<any> {
   const at = parseRef(ref);
   await loaded(at.libraryID);
   const item: any = Zotero.Items.getByLibraryAndKey(at.libraryID, at.key);
   // An attachment's, a note's or a highlight's key stands for the paper it belongs to.
   const paper = item?.topLevelItem ?? item;
-  if (!paper || !isPaper(paper) || !isWithin(paper)) {
+  if (!paper || !isPaper(paper) || !(isWithin(paper) || isListed(paper))) {
     throw new ToolError(`No paper ${ref} that AI programs may read. papers_list gives those there are.`);
   }
   return paper;
 }
+
+/** For comparing words: without accents, case or punctuation. */
+const bare = (value: unknown): string =>
+  fold(
+    String(value ?? "")
+      .normalize("NFKD")
+      .replace(/\p{M}/gu, ""),
+  );
+
+/** What a search of the library looks in: the title, the people, the year and the DOI. */
+function searchedIn(item: any): string {
+  const parts: unknown[] = [titleOf(item)];
+  if (item.isRegularItem()) {
+    for (const c of item.getCreators()) parts.push(c.lastName, c.firstName);
+    parts.push(String(item.getField("date", true, true) || "").slice(0, 4), item.getField("DOI"));
+  }
+  return parts.map(bare).join(" ");
+}
+
+/** The papers of My Library where every one of these words is found, by title. */
+export async function searchLibrary(search: string): Promise<any[]> {
+  const words = search.split(/\s+/).map(bare).filter(Boolean);
+  if (words.length === 0) throw new ToolError("search needs a word.");
+  const { userLibraryID } = Zotero.Libraries as any;
+  await loaded(userLibraryID);
+  return ((await Zotero.Items.getAll(userLibraryID, true)) as any[])
+    .filter((item) => {
+      if (!isPaper(item)) return false;
+      const there = searchedIn(item);
+      return words.every((word) => there.includes(word));
+    })
+    .sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
+}
+
+/** Whether a paper has a PDF in Zotero. Whether the file is on this computer is not asked: slow over a library. */
+export const hasPdf = (paper: any): boolean =>
+  paper.isAttachment() ||
+  ((Zotero.Items as any).get(paper.getAttachments()) as any[]).some((a) => a.isPDFAttachment() && !a.deleted);
 
 export const titleOf = (item: any): string =>
   String(item.getDisplayTitle?.() || item.getField?.("title") || "Untitled");

@@ -7,6 +7,9 @@
  * keeps all of its passes, newest last, in Ze-Notes' own database (`../Prefs.ts`, the table that
  * also holds the Custom AI presets), under `reading-pass/<libraryID>/<attachmentKey>`.
  *
+ * When Zotero merges two PDFs, the passes of the one put in the trash show with the one kept, as its
+ * highlights do (`replaced.ts`); the first change to them moves them under the kept one's key.
+ *
  * Each pass carries the settings it ran with, the full prompt included, so what produced a
  * highlight can always be shown.
  *
@@ -18,6 +21,7 @@ import Prefs from "../Prefs";
 import type { Thinking } from "./claude";
 import type { CommentOptions, Proposal } from "./prompt";
 import type { Found } from "./propose";
+import { replacedKeys } from "./replaced";
 import { turns } from "./turns";
 
 export interface KeptItem {
@@ -69,7 +73,8 @@ interface KeptFile {
   runs: KeptRun[];
 }
 
-const keyOf = (libraryID: number, attachmentKey: string): string => `reading-pass/${libraryID}/${attachmentKey}`;
+const PREFIX = "reading-pass/";
+const keyOf = (libraryID: number, attachmentKey: string): string => `${PREFIX}${libraryID}/${attachmentKey}`;
 
 /**
  * One pass as written on 2026-10-26 before passes were listed (`version: 1`, one per PDF), made
@@ -107,8 +112,8 @@ function isRun(value: unknown): value is KeptRun {
   return v["version"] === 2 && typeof v["id"] === "string" && Array.isArray(v["items"]);
 }
 
-/** Every pass of this PDF, oldest first; none when it has never been read. */
-export async function loadRuns(libraryID: number, attachmentKey: string): Promise<KeptRun[]> {
+/** The passes kept under this PDF's own key. */
+async function ownRuns(libraryID: number, attachmentKey: string): Promise<KeptRun[]> {
   try {
     const raw = await Prefs.get(keyOf(libraryID, attachmentKey));
     if (!raw) return [];
@@ -124,14 +129,34 @@ export async function loadRuns(libraryID: number, attachmentKey: string): Promis
   }
 }
 
+/** Every pass of this PDF and of those merged into it, oldest first; none when it has never been read. */
+export async function loadRuns(libraryID: number, attachmentKey: string): Promise<KeptRun[]> {
+  const own = await ownRuns(libraryID, attachmentKey);
+  const replaced = replacedKeys(libraryID, attachmentKey);
+  const merged = (await Promise.all(replaced.map((key) => ownRuns(libraryID, key)))).flat();
+  if (merged.length === 0) return own;
+  // By id, the PDF's own last: a pass moved here already is the one that carries the later edits.
+  const byId = new Map([...merged, ...own].map((run) => [run.id, run]));
+  return [...byId.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
 const inTurn = turns();
 
-/** Changes a PDF's passes. One change at a time, so none is written over another. */
+/**
+ * Changes a PDF's passes, bringing in those of the PDFs merged into it. One change at a time, over
+ * all PDFs since one change can touch several, so none is written over another.
+ */
 function changeRuns(libraryID: number, attachmentKey: string, change: (runs: KeptRun[]) => KeptRun[]): Promise<void> {
   const key = keyOf(libraryID, attachmentKey);
-  return inTurn(key, async () => {
+  return inTurn("passes", async () => {
+    const moved: string[] = [];
+    for (const replaced of replacedKeys(libraryID, attachmentKey)) {
+      if ((await ownRuns(libraryID, replaced)).length > 0) moved.push(keyOf(libraryID, replaced));
+    }
     const file: KeptFile = { version: 2, runs: change(await loadRuns(libraryID, attachmentKey)) };
     await Prefs.set(key, JSON.stringify(file));
+    // Only once they are safe under the new key.
+    for (const old of moved) await Prefs.remove(old);
   });
 }
 
@@ -148,6 +173,32 @@ export async function removeRun(libraryID: number, attachmentKey: string, id: st
 /** Replaces one pass, by its id, with its edits. */
 export async function updateRun(libraryID: number, attachmentKey: string, run: KeptRun): Promise<void> {
   await changeRuns(libraryID, attachmentKey, (runs) => runs.map((r) => (r.id === run.id ? run : r)));
+}
+
+/** Gives columns another name in every pass of every PDF; what the AI was asked stays as it was sent. */
+export function renamePasses(change: (column: string) => string): Promise<void> {
+  const list = (columns: string[]): string[] => [...new Set(columns.map(change))];
+  return inTurn("passes", async () => {
+    for (const key of Object.keys(await Prefs.search(PREFIX))) {
+      const [, libraryID, attachmentKey] = /^reading-pass\/(\d+)\/(\w+)$/.exec(key) ?? [];
+      if (!libraryID || !attachmentKey) continue;
+      const runs = await ownRuns(Number(libraryID), attachmentKey);
+      const renamed = runs.map((run) => ({
+        ...run,
+        columns: list(run.columns),
+        settings: { ...run.settings, columns: list(run.settings.columns) },
+        items: run.items.map((item) => ({
+          ...item,
+          column: change(item.column),
+          found: { ...item.found, column: change(item.found.column) },
+        })),
+        missing: run.missing.map((m) => ({ ...m, column: change(m.column) })),
+      }));
+      if (JSON.stringify(renamed) === JSON.stringify(runs)) continue;
+      const file: KeptFile = { version: 2, runs: renamed };
+      await Prefs.set(key, JSON.stringify(file));
+    }
+  });
 }
 
 /** Whether the highlight a proposal was given its key for exists in Zotero now. */

@@ -9,6 +9,8 @@ import Xlsx from "./Xlsx";
 import Docx from "./Docx";
 import YDocx from "./YDocx";
 import Markdown from "./Markdown";
+import { flatten } from "../Namespaces/exports";
+import { arrange, isByTab, split } from "../Sections/exports";
 
 type ExporterType = {
   Html: typeof Html;
@@ -53,52 +55,61 @@ const Exporter: ExporterType = {
       filepath = OS.Path.join(directory, filename);
     }
 
+    // By subcollection, when the table is shown so
+    const arranged = arrange(table, ext == "xlsx");
+    const byTab = isByTab(table);
+
     if (ext == "html" || ext == "xhtml") {
       const toObject = false;
-      ({ htmldata, files } = (await this.Html.start(table, fp.file, settings, toObject)) as {
+      ({ htmldata, files } = (await this.Html.start(arranged, fp.file, settings, toObject)) as {
         htmldata: any;
         files: any;
       });
       data = htmldata;
     } else if (ext == "xls") {
       const toObject = false;
-      ({ htmldata, files } = (await this.Html.start(table, fp.file, settings, toObject)) as {
+      ({ htmldata, files } = (await this.Html.start(arranged, fp.file, settings, toObject)) as {
         htmldata: any;
         files: any;
       });
       data = this.Xls.start(htmldata);
     } else if (ext == "xlsx") {
       const toObject = true;
-      ({ htmldata, files } = (await this.Html.start(table, fp.file, settings, toObject)) as {
+      ({ htmldata, files } = (await this.Html.start(arranged, fp.file, settings, toObject)) as {
         htmldata: any;
         files: any;
       });
-      data = await this.Xlsx.start(htmldata);
+      data = await this.Xlsx.start(htmldata, byTab);
     } else if (ext == "docx") {
       settings.createfolder = "false";
       const toObject = true;
-      ({ htmldata, files } = (await this.Html.start(table, fp.file, settings, toObject)) as {
+      ({ htmldata, files } = (await this.Html.start(arranged, fp.file, settings, toObject)) as {
         htmldata: any;
         files: any;
       });
 
-      data = await this.Docx.start(htmldata);
+      data = await this.Docx.start(htmldata, byTab);
     } else if (ext == "zip") {
       settings.createfolder = "false";
       const toObject = true;
-      ({ htmldata, files } = (await this.Html.start(table, fp.file, settings, toObject)) as {
+      ({ htmldata, files } = (await this.Html.start(arranged, fp.file, settings, toObject)) as {
         htmldata: any;
         files: any;
       });
 
-      data = await this.YDocx.start(table, htmldata, settings);
+      data = await this.YDocx.start(arranged, flatten(htmldata), settings);
     } else if (ext == "md") {
       const toObject = true;
-      ({ htmldata, files } = (await this.Html.start(table, fp.file, settings, toObject)) as {
+      ({ htmldata, files } = (await this.Html.start(arranged, fp.file, settings, toObject)) as {
         htmldata: any;
         files: any;
       });
-      data = await this.Markdown.start(htmldata);
+      const parts = split(flatten(htmldata));
+      data = parts
+        ? (
+            await Promise.all(parts.map(async (part) => `## ${part.name}\n\n${await this.Markdown.start(part.table)}`))
+          ).join("\n\n")
+        : await this.Markdown.start(flatten(htmldata));
     } else {
       window.alert("Extension is not supported: " + ext);
       return null;

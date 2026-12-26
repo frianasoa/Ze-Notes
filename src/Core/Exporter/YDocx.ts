@@ -2,6 +2,9 @@ import { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun } from
 import JSZip from "jszip";
 import Html2Docx from "./Html2Docx";
 import Format from "../Format";
+import Utils from "../Utils";
+import { headings } from "../Namespaces/exports";
+import { placesOf } from "../Sections/exports";
 
 const ILLEGAL_FILENAME_CHARS = /[\\/:*?"<>|\x00-\x1f]/g;
 const CONTENT_TYPES = "[Content_Types].xml";
@@ -151,8 +154,9 @@ const YDocx = {
     }
   },
 
+  /** The title is read under the type's own name for it too (a law's `nameOfAct`, an email's `subject`). */
   fieldvalue(item: _ZoteroTypes.Items, field: string): string {
-    const value = item.getField(field as never);
+    const value = item.getField(field as never, false, field === "title");
     return typeof value === "string" ? value.trim() : "";
   },
 
@@ -192,12 +196,18 @@ const YDocx = {
     return out.generateAsync({ type: "blob", compression: "DEFLATE", mimeType: DOCX_MIME });
   },
 
+  /** A value of the metadata table, with Zotero's own markup (<i>, <b>, <sub>, <sup>) applied. */
+  valueruns(value: string): TextRun[] {
+    const element = document.createElement("div");
+    element.innerHTML = Utils.sanitizefield(value);
+    return Html2Docx.fieldruns(element);
+  },
+
   metarow(label: string, value: string, bold = false): TableRow {
-    const cell = (text: string) =>
-      new TableCell({
-        children: [new Paragraph({ children: [new TextRun({ text, bold })] })],
-      });
-    return new TableRow({ children: [cell(label), cell(value)] });
+    const cell = (children: TextRun[]) => new TableCell({ children: [new Paragraph({ children })] });
+    const plain = (text: string) => [new TextRun({ text, bold })];
+    const marked = /<(i|b|sub|sup|span)\b/i.test(value);
+    return new TableRow({ children: [cell(plain(label)), cell(marked ? this.valueruns(value) : plain(value))] });
   },
 
   fieldenabled(field: MetadataField, settings: Record<string, string>): boolean {
@@ -240,7 +250,8 @@ const YDocx = {
   ): Promise<Blob> {
     const rawBodies = Array.from(rawTable.tBodies) as HTMLTableSectionElement[];
     const rawRows = rawBodies.flatMap((tbody) => Array.from(tbody.rows) as HTMLTableRowElement[]);
-    const itemids = rawRows.filter((row) => !this.isRowHidden(row)).map((row) => row.cells[0]?.dataset?.itemid);
+    const visibleRows = rawRows.filter((row) => !this.isRowHidden(row));
+    const itemids = visibleRows.map((row) => row.cells[0]?.dataset?.itemid);
     const items = itemids.map((itemid) => this.resolveitem(itemid));
 
     const headerRow = cleanedTable.tHead?.rows[0] ?? cleanedTable.rows[0];
@@ -248,17 +259,22 @@ const YDocx = {
       (cell) => cell.textContent?.trim() || "",
     );
 
+    const titles = headings(headerRow);
+
     const dataRows = Array.from(cleanedTable.tBodies[0]?.rows ?? []) as HTMLTableRowElement[];
 
-    const basenames = dataRows.map((_, i) => this.basenamefor(items[i], i));
+    // A document for each paper, once however many subcollections it is shown in
+    const places = placesOf(visibleRows).filter(({ row }) => row < dataRows.length);
+    const basenames = places.map(({ row }) => this.basenamefor(items[row], row));
     const filenames = this.assignfilenames(basenames);
     const showmetadata = settings.ydocxmetadata !== "false";
     const interview = settings.ydocxstyle === "Interview";
 
     const zip = new JSZip();
 
-    for (let i = 0; i < dataRows.length; i++) {
-      const row = dataRows[i];
+    for (const [n, { row: i, folders }] of places.entries()) {
+      // Listed before any is read: reading a picture takes its cell out of the row
+      const cells = Array.from(dataRows[i].cells) as HTMLTableCellElement[];
       const children: (Paragraph | Table)[] = [];
 
       if (showmetadata) {
@@ -267,12 +283,14 @@ const YDocx = {
       }
 
       for (let j = 0; j < headers.length; j++) {
-        const cell = row.cells[j];
+        const cell = cells[j];
         if (!cell) continue;
         if (interview) {
           children.push(...(await Html2Docx.parse(cell, headers[j])));
         } else {
-          children.push(new Paragraph({ text: headers[j], heading: Html2Docx.headingMap.h1 as any }));
+          for (const { text, level } of titles[j]) {
+            children.push(new Paragraph({ text, heading: Html2Docx.headingMap[level] as any }));
+          }
           children.push(...(await Html2Docx.parse(cell)));
           children.push(new Paragraph({}));
         }
@@ -281,7 +299,11 @@ const YDocx = {
       const doc = new Document({ sections: [{ children }] });
       const blob = await this.repackage(await Packer.toBlob(doc));
 
-      zip.file(filenames[i] + ".docx", blob);
+      for (const folder of folders) {
+        // Windows takes no folder whose name ends in a dot
+        const path = folder ? (this.sanitizeFilename(folder).replace(/[. ]+$/, "") || "Untitled") + "/" : "";
+        zip.file(path + filenames[n] + ".docx", blob);
+      }
     }
 
     return zip.generateAsync({ type: "blob" });

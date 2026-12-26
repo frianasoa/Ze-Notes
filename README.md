@@ -91,7 +91,7 @@ Settings are available under "Edit → Settings" or "Tools → Ze Notes → Show
 
 **Filtering.** The "Filter data" entry in the heading context menu switches the table between showing all items, tagged items only, or untagged items only.
 
-**Sorting.** Sort by column, ascending or descending, and combine several columns through the table sort dialog. A "legacy display" option in the table display settings restores the layout of the previous version, and you can keep the column sorter always visible if you prefer.
+**Sorting.** Sort by column, ascending or descending, and combine several columns through the table sort dialog. The "Display" choice in the table display settings also has the layouts of the previous versions, and you can keep the column sorter always visible if you prefer.
 
 **Appearance.** Set a background color and a text color per column, and add a prefix or suffix to column headings.
 

@@ -39,6 +39,8 @@ const Header = {
         },
       },
     },
+    namespaces: {},
+    subcollections: {},
     showcolumns: {
       label: "Show columns",
       state: "active",

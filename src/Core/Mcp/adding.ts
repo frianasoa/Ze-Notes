@@ -1,6 +1,6 @@
 /**
  * The tools that add to the library and sort it: a reference, an RIS file's references, a paper's
- * PDF, a collection, papers moved from one to another — AI zone.
+ * PDF, a collection, papers put in one or moved from one to another.
  *
  * Off until the person turns on "Add and organise" (`prefs.ts`), and only within the collections
  * allowed. None deletes anything: `add.ts` does the work, this reads what is asked and says what was
@@ -9,12 +9,13 @@
 import {
   addingTo,
   attachPdf,
+  baseOf,
   collectionIn,
   compare,
   described,
   firstWords,
   lookUp,
-  movePapers,
+  putPapers,
   readRis,
   saveReferences,
 } from "./add";
@@ -43,9 +44,9 @@ function allowed(): void {
 /** "Blokker et al. (2023): Title", for a reference that is not an item yet. */
 function nameOf(reference: Reference): string {
   const names = ((reference["creators"] ?? []) as any[]).map((c) => c.lastName ?? c.name).filter(Boolean);
-  const year = /\b(1[5-9]|20)\d\d\b/.exec(String(reference["date"] ?? ""))?.[0];
+  const year = /\b(1[5-9]|20)\d\d\b/.exec(baseOf(reference, "date"))?.[0];
   const credit = [names[0] ? `${names[0]}${names.length > 1 ? " et al." : ""}` : "", year ? `(${year})` : ""];
-  return [credit.filter(Boolean).join(" "), reference["title"] || "Untitled"].filter(Boolean).join(": ");
+  return [credit.filter(Boolean).join(" "), baseOf(reference, "title") || "Untitled"].filter(Boolean).join(": ");
 }
 
 /** Saves what is new of these references, and says what became of each, numbered from `first`. */
@@ -66,8 +67,10 @@ async function add(references: Reference[], collection: any, tell: Tell, onlyChe
 function whatBecame(compared: Compared, item: any): string {
   if (compared.status === "repeated") return "left out, the same as one above.";
   if (compared.status === "new") return item ? `added [${Library.refOf(item)}].` : "new.";
-  return Library.isWithin(compared.item)
-    ? `left out, there already [${Library.refOf(compared.item)}].`
+  const ref = Library.refOf(compared.item);
+  if (Library.isWithin(compared.item)) return `left out, there already [${ref}].`;
+  return Library.isListed(compared.item)
+    ? `left out, in the library already [${ref}]. papers_add can put it in this collection.`
     : "left out, in the library already but outside the collections you may use. The researcher can put it in this one.";
 }
 
@@ -86,8 +89,9 @@ function referenceFrom(raw: unknown): Reference {
   const fields = raw["fields"];
   if (!isObject(fields)) throw new ToolError("item needs fields, with at least a title.");
   const clean = Object.fromEntries(Object.keys(fields).map((name) => [name, text(fields, name, 20000)]));
-  if (!clean["title"]) throw new ToolError("item needs a title in its fields.");
-  return described(text(raw, "type", 40, true), clean, creatorsFrom(raw["creators"]));
+  const type = text(raw, "type", 40, true);
+  if (!baseOf({ ...clean, itemType: type }, "title")) throw new ToolError("item needs a title in its fields.");
+  return described(type, clean, creatorsFrom(raw["creators"]));
 }
 
 async function itemAdd(args: Args, tell: Tell): Promise<string> {
@@ -154,28 +158,63 @@ async function collectionAdd(args: Args, tell: Tell): Promise<string> {
   return `Made: ${where}.`;
 }
 
+function refsFrom(args: Args): string[] {
+  const refs = args["papers"];
+  if (!Array.isArray(refs) || refs.length === 0 || !refs.every((r) => typeof r === "string")) {
+    throw new ToolError("papers must be a list of papers' keys.");
+  }
+  if (refs.length > MAX_MOVED) throw new ToolError(`At most ${MAX_MOVED} papers at a time.`);
+  return refs as string[];
+}
+
+async function papersAdd(args: Args, tell: Tell): Promise<string> {
+  allowed();
+  const to = await Library.collectionOf(text(args, "to", 40, true));
+  const refs = refsFrom(args);
+  return addingTo(to.libraryID, async () => {
+    // Every key is looked at before anything is added: one that is wrong stops the whole call.
+    const papers = new Map<number, any>();
+    for (const ref of refs) {
+      const paper = await Library.listedPaperOf(ref);
+      if (paper.libraryID !== to.libraryID) throw new ToolError("Papers can only be added within one library.");
+      papers.set(paper.id, paper);
+    }
+    const fresh = [...papers.values()].filter((p) => !p.getCollections().includes(to.id));
+    if (fresh.length) {
+      // Noted first: once in the collection, nothing else tells them from the papers that were there.
+      const outside = fresh.filter((p) => !Library.isWithin(p));
+      if (outside.length) McpPrefs.addBroughtIn(outside.map(Library.refOf));
+      await putPapers(fresh, to);
+      tell(`${plural(fresh.length, "paper")} of your library added to ${to.name}.`);
+    }
+    const held = papers.size - fresh.length;
+    return [
+      `${plural(fresh.length, "paper")} added to ${Library.pathOf(to)}. Nothing was copied, or taken out of another collection.`,
+      held ? `${plural(held, "paper")} there already.` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  });
+}
+
 async function papersMove(args: Args, tell: Tell): Promise<string> {
   allowed();
   const from = await Library.collectionOf(text(args, "from", 40, true));
   const to = await Library.collectionOf(text(args, "to", 40, true));
   if (from.id === to.id) throw new ToolError("from and to are the same collection.");
   if (from.libraryID !== to.libraryID) throw new ToolError("Papers can only be moved within one library.");
-  const refs = args["papers"];
-  if (!Array.isArray(refs) || refs.length === 0 || !refs.every((r) => typeof r === "string")) {
-    throw new ToolError("papers must be a list of papers' keys.");
-  }
-  if (refs.length > MAX_MOVED) throw new ToolError(`At most ${MAX_MOVED} papers at a time.`);
+  const refs = refsFrom(args);
   return addingTo(to.libraryID, async () => {
     // Every key is looked at before anything moves: one that is wrong stops the whole call.
     const papers = new Map<number, any>();
-    for (const ref of refs as string[]) {
+    for (const ref of refs) {
       const paper = await Library.paperOf(ref);
       papers.set(paper.id, paper);
     }
     const here = [...papers.values()].filter((p) => p.getCollections().includes(from.id));
     const elsewhere = [...papers.values()].filter((p) => !here.includes(p));
     if (here.length) {
-      await movePapers(here, from, to);
+      await putPapers(here, to, from);
       tell(`${plural(here.length, "paper")} moved from ${from.name} to ${to.name}.`);
     }
     return [
@@ -280,6 +319,20 @@ export function createAddingTools(tell: Tell): Tool[] {
       ),
       readOnly: false,
       run: (args) => collectionAdd(args, tell),
+    },
+    {
+      name: "papers_add",
+      title: "Add papers to a collection",
+      description: `Puts papers that are in the library already in a collection, at most ${MAX_MOVED} at a time: from another collection allowed, or from library_search. Nothing is copied or taken out: it is the same record, with its PDF, notes and highlights, in one more collection. Only papers the work needs: no tool takes them out again.`,
+      inputSchema: schema(
+        {
+          papers: { type: "array", minItems: 1, maxItems: MAX_MOVED, items: PAPER },
+          to: { type: "string", description: "The key of the collection to put them in." },
+        },
+        ["papers", "to"],
+      ),
+      readOnly: false,
+      run: (args) => papersAdd(args, tell),
     },
     {
       name: "papers_move",

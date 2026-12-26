@@ -11,6 +11,7 @@ globalThis.__prefs = new Map();
 const stub = `export default {
   get: async (key, fallback) => (globalThis.__prefs.has(key) ? globalThis.__prefs.get(key) : fallback),
   set: async (key, value) => void globalThis.__prefs.set(key, value),
+  search: async (word) => Object.fromEntries([...globalThis.__prefs].filter(([key]) => key.includes(word))),
 };`;
 const { outputFiles } = await build({
   entryPoints: [fileURLToPath(new URL("../history.ts", import.meta.url))],
@@ -29,7 +30,7 @@ const { outputFiles } = await build({
     },
   ],
 });
-const { recordUse, historyOf, globalHistory, forget } = await import(
+const { recordUse, historyOf, globalHistory, forget, renameHistory } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 
@@ -85,4 +86,13 @@ test("two windows recording at once both count", async () => {
   globalThis.__prefs.clear();
   await Promise.all([recordUse(["s"], "one", settings("a")), recordUse(["s"], "two", settings("b"))]);
   assert.equal((await historyOf("s")).length, 2);
+});
+
+test("columns given another name are renamed in every list, and settings then alike are listed once", async () => {
+  await recordUse(["pdf:1/RENAMED"], "A", settings("Same", { columns: ["K:a"] }));
+  await recordUse(["pdf:1/RENAMED"], "B", settings("Same", { columns: ["T:a"] }));
+  await renameHistory((c) => c.replace(/^K:/, "T:"));
+  const list = await historyOf("pdf:1/RENAMED");
+  assert.deepEqual(list.map((e) => [e.where, e.columns]), [["B", ["T:a"]]]);
+  assert.ok((await globalHistory()).every((e) => !e.columns.includes("K:a")));
 });

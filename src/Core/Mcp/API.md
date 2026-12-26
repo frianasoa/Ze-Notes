@@ -12,9 +12,10 @@ Zotero settings › Ze Notes › **AI programs (MCP)**:
 | Setting | Default | Meaning |
 |---|---|---|
 | Let AI programs connect | **off** | Off closes the port. |
-| Collections allowed | *(none)* | Each one with the collections inside it. The rest of the library is not seen. |
+| Collections allowed | *(none)* | Each one with the collections inside it. What is in the rest of the library is not read. |
+| List whole library | **off** | On: all of My Library can be searched, for the papers' details alone. |
 | Highlight without review | **off** | On: passages go into the PDF as they arrive. |
-| Add and organise | **off** | On: references, PDFs and subcollections may be added within the collections allowed, and papers moved between them. |
+| Add and organise | **off** | On: references, PDFs and subcollections may be added within the collections allowed, and papers put in them or moved between them. |
 | Correct references | **off** | On: the fields, authors and editors of references in the collections allowed may be changed. |
 | Command for Claude Code | generated | The command to run once in a terminal. It holds the token. |
 | Regenerate | | Programs already connected are refused until they are given the new command. |
@@ -28,6 +29,7 @@ A program that reads a paper may send its text to its AI provider. Allow only wh
 |---|---|
 | `collections_list` | The allowed collections, with keys and numbers of papers. |
 | `papers_list` | The papers of a collection, with those of the collections inside it, and the type of each. |
+| `library_search` | Papers anywhere in My Library, by words of the title, people, year or DOI. With "List whole library" on. |
 | `paper_details` | Everything filled in for papers, 50 at a time, with or without a PDF: type, people by role, every field, tags, collections. |
 | `paper_read` | The text of a paper's PDF, page by page, with the printed page numbers. |
 | `table_read` | The Ze-Notes table of a collection. |
@@ -37,6 +39,7 @@ A program that reads a paper may send its text to its AI provider. Allow only wh
 | `ris_import` | Adds the references of an RIS file or text, 100 at a time, and gives their keys. `only_check` adds nothing. |
 | `pdf_attach` | Adds a PDF on this computer to a reference that has none. |
 | `collection_add` | Makes a collection inside one allowed, or gives the one of that name there is. |
+| `papers_add` | Puts papers the library has already in an allowed collection, 100 at a time, and takes them out of none. |
 | `papers_move` | Moves papers from one allowed collection to another, 100 at a time. |
 | `item_update` | Corrects a reference: its fields, and its authors, editors and others. |
 
@@ -48,6 +51,10 @@ Zotero is in. `paper_details` gives each field on one line and cuts one over 4,0
 at most 60 passages at a time. Each quote is looked for word for word with the reading pass's own
 code (`Reading/locate.ts`); one that is not in the PDF is reported to the program, listed apart in
 the window, and cannot be saved.
+
+With **Group columns by namespace** on, `namespace` is put before every column of the call:
+`Study1` makes `Results` the tag `Study1:Results`. A column that has one of your namespaces
+already keeps it. A name not ticked in the settings is taken, and the program is told to ask you to tick it.
 
 Batches sent at the same moment for one paper are taken one after the other (`Reading/turns.ts`), so
 each is kept as its own pass and no passage is highlighted twice.
@@ -63,14 +70,28 @@ where to take some out: tick them and **Delete from the PDF**, or delete the who
 highlights. A highlight of a pass that you deleted, there or in the PDF, is not added again when a
 program proposes the same words. Deleting the whole pass forgets that.
 
+## Listing the whole library
+
+With **List whole library** on, `library_search` and `paper_details` reach every paper of My Library,
+those in no collection included. Group libraries and the trash are left out.
+
+- **Details only**: type, people, fields, tags, whether there is a PDF. The PDF, the notes and the
+  highlights are refused, and a collection that is not allowed is not named.
+- **`papers_add`** needs **Add and organise** too. Zotero keeps one record for a paper, whatever
+  collections it is in: nothing is copied, and its notes and highlights show in both. Once in an
+  allowed collection the paper can be read like the others there. No tool takes it out again.
+- **A paper brought in this way is not corrected** by `item_update`: other work may rest on it, and a
+  program could otherwise correct any paper by adding it first. Ze-Notes keeps the list of them
+  (`mcp-brought-in`). A paper that was in an allowed collection before is not on it.
+
 ## Adding and organising
 
 With **Add and organise** on. Within the collections allowed only, and at once: there is no review.
 Every reference added is tagged `added by AI`, to find it, check it or take it out.
 
 - **What is there already is left out**: the same DOI, the same ISBN for a book, or the same title,
-  first author and year. Two works with different DOIs are two works. So an RIS can be imported again
-  safely. One held outside the collections allowed is said to be there, without its key.
+  first author and year, by whatever name the type has for them (a law's title is `nameOfAct`). Two works with different DOIs are two works. So an RIS can be imported again
+  safely. One held outside the collections allowed is said to be there, without its key unless the library may be listed.
 - **Collections** are made only inside one allowed, never at the top of the library.
 - **A paper moved** goes out of the collection named and into the other, both allowed, with all it
   holds. Its other collections stay, and so does its date. The table of a collection includes those

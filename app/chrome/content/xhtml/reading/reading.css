@@ -36,6 +36,7 @@ fieldset { border: 0; padding: 0; margin: 12px 0 0; }
 legend { font-weight: 600; padding: 0; }
 .choices { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; }
 .choices label { display: inline-flex; gap: 4px; align-items: center; margin: 0; font-weight: normal; }
+.choices .new-name { width: 14em; margin: 0; }
 .row textarea { width: 100%; margin-top: 6px; }
 ul#missing li { margin: 4px 0; opacity: 0.75; }
 /* The one window: branding, a strip of tabs, and the tab on show filling the rest. */

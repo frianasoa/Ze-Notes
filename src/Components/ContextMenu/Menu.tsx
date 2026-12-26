@@ -98,19 +98,12 @@ const Menu: React.FC<MenuProps> = ({ items, targetSelector, handleClick, handleC
     setFontSize(ZPrefs.get("contextmenu-font-size", "0.95") + "em");
   }, [isContextMenuVisible, contextMenuPosition]);
 
-  // Add event listener for right-click (context menu)
+  // Add event listener for right-click (context menu): on the page, as cells may be drawn again later
   useEffect(() => {
-    const cells = window.document.querySelectorAll(targetSelector);
-    cells.forEach((cell) => {
-      cell.addEventListener("contextmenu", handleContextMenu as EventListener);
-    });
-
-    return () => {
-      cells.forEach((cell) => {
-        cell.removeEventListener("contextmenu", handleContextMenu as EventListener);
-      });
-    };
-  }, [targetSelector, handleContextMenu]);
+    const page = window.document;
+    page.addEventListener("contextmenu", handleContextMenu, true);
+    return () => page.removeEventListener("contextmenu", handleContextMenu, true);
+  }, [handleContextMenu]);
 
   // Handle menu item click
   const handleMenuItemClick = (item: zty.ContextMenuData) => {

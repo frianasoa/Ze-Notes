@@ -26,7 +26,12 @@
   const rows = new Map();
 
   $("scope").textContent = io.title;
-  $("columns").value = io.defaults.columns;
+  const columns = window.ZeReading.mountColumns(io, {
+    input: $("columns"),
+    box: $("namespace-box"),
+    choices: $("namespace"),
+  });
+  columns.set(io.defaults.columns.split(",").map((c) => c.trim()).filter(Boolean));
   $("instruction").value = io.defaults.instruction;
   $("language").value = io.defaults.language;
   $("paraphrase").checked = io.defaults.paraphrase;
@@ -144,7 +149,7 @@
       return {
         aiId: ai ? ai.id : "",
         ai: ai ? `${ai.label} (${ai.detail})` : "",
-        columns: $("columns").value.split(",").map((c) => c.trim()).filter(Boolean),
+        columns: columns.get(),
         instruction: $("instruction").value.trim(),
         comment: window.ZeReading.commentOf(commentInputs),
         ...(isClaude() ? { thinking: claude.thinking() } : {}),
@@ -155,7 +160,7 @@
     },
     set(settings) {
       window.ZeReading.applySettings(settings, {
-        columnsInput: $("columns"),
+        columns,
         instructionInput: $("instruction"),
         comment: commentInputs,
         provider,
@@ -202,7 +207,8 @@
       extras: window.ZeReading.claudeExtras(isClaude(), claude, Boolean(batchApiName())),
     });
   }
-  for (const id of ["columns", "instruction", "language", "paraphrase", "translation", "provider"]) {
+  columns.onChange(updateSettingsLine);
+  for (const id of ["instruction", "language", "paraphrase", "translation", "provider"]) {
     $(id).addEventListener("input", updateSettingsLine);
     $(id).addEventListener("change", updateSettingsLine);
   }
@@ -314,7 +320,7 @@
     for (const r of rows.values()) {
       if (r.paper.why || r.paper.words > 0) continue;
       while (running) await new Promise((resolve) => window.setTimeout(resolve, 1000));
-      r.wordsCell.textContent = "…";
+      r.wordsCell.textContent = "…";
       try {
         const counts = await io.count(r.paper.itemID);
         if (counts && counts.words > 0) r.paper.words = counts.words;
@@ -442,7 +448,8 @@
         {
           provider: provider.value(),
           instruction: $("instruction").value.trim(),
-          columns: $("columns").value,
+          columns: columns.get().join(", "),
+          namespace: columns.namespace(),
           ...window.ZeReading.commentOf(commentInputs),
           thinking: claude.thinking(),
           batchApi: claude.batchApi(),

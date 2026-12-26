@@ -1,0 +1,34 @@
+<html:div class="setting-part" xmlns:html="http://www.w3.org/1999/xhtml">
+<div id="subcollections-settings" xmlns="http://www.w3.org/1999/xhtml">
+<style>
+  #subcollections-settings td:first-child { white-space: nowrap; width: 1%; padding-right: 1em; }
+  #subcollections-settings .sc-info { opacity: 0.6; cursor: help; }
+  #subcollections-settings input[type="checkbox"] { min-width: 0; width: auto; }
+  #subcollections-settings select { min-width: 12em; width: auto; }
+</style>
+<table class="zn-settings1">
+  <tr>
+    <td>
+      <label for="subcollections"
+             title="The papers of a collection's subcollections. Together: one list. Sections: a title above the papers of each. Tabs: a tab for each, after “All”. Only the first level counts, and those with nothing to show are left out. A paper in two of them is in both.">Display <span class="sc-info">ⓘ</span></label>
+    </td>
+    <td>
+      <select class="zenotes-values" id="subcollections" data-key="subcollections">
+        <option value="together">Together</option>
+        <option value="sections">Sections</option>
+        <option value="tabs">Tabs</option>
+      </select>
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <label for="subcollections-zip-folders"
+             title="With Sections or Tabs, in the zip of one document per paper: a folder for each subcollection, and a copy in each for a paper in two of them. Off, all the documents are side by side, each once.">Folders in zip <span class="sc-info">ⓘ</span></label>
+    </td>
+    <td>
+      <input class="zenotes-values" id="subcollections-zip-folders" data-key="subcollections-zip-folders" type="checkbox" />
+    </td>
+  </tr>
+</table>
+</div>
+</html:div>

@@ -94,6 +94,14 @@ const HtmlElements = {
     "var",
     "wbr",
   ]),
+
+  /** A field of the reference (title...) with Zotero's own markup in it: its spaces are to be kept as they are. */
+  isMarkedField(cell: HTMLElement): boolean {
+    const inside = Array.from(cell.querySelectorAll("*")) as Element[];
+    return (
+      inside.length > 0 && inside.every((e) => /^(i|b|sub|sup|span)$/.test(e.localName) && e.attributes.length === 0)
+    );
+  },
 };
 
 export default HtmlElements;

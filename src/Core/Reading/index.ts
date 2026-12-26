@@ -22,7 +22,7 @@ import Garbage from "../Garbage";
 import MainMenu from "../../Ui/MainMenu";
 import { createXULElement } from "../../globals";
 import { addBatchMenus, forCollection, forSelection, removeBatchMenus } from "./batch";
-import { defaultChoice, layout, passChoiceOf, rememberChoice, setWindowMode, usedSettings, windowMode } from "./choice";
+import { defaultChoice, layout, namespaceForm, passChoiceOf, rememberChoice, setWindowMode, usedSettings, windowMode } from "./choice";
 import { forget, globalHistory, historyOf, recordUse } from "./history";
 import type { HistoryEntry, UsedSettings } from "./history";
 import { closeHost, showTab } from "./host";
@@ -53,6 +53,9 @@ export type OpenPass = KeptRun & { saved: boolean[] };
 export interface ReadingController {
   title: string;
   defaults: FormChoice;
+  /** The namespaces offered for the columns (`choice.ts`). */
+  namespaces: string[] | null;
+  inNamespace(column: string, namespace: string): string;
   /** How this window opens next time, and setting it. */
   windowMode: WindowMode;
   setWindowMode(mode: WindowMode): void;
@@ -137,6 +140,7 @@ function controllerFor(reader: any): ReadingController {
   return {
     title: pdfTitle,
     defaults: defaultChoice(),
+    ...namespaceForm(),
     windowMode: windowMode(),
     setWindowMode,
     layout,

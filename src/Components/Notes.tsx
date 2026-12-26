@@ -3,6 +3,8 @@ import ReactDOM from "react-dom/client";
 import Table from "./Table";
 import TablePrefs from "../Core/TablePrefs";
 import ZPrefs from "../Core/ZPrefs";
+import Namespaces from "../Core/Namespaces";
+import Sections from "../Core/Sections";
 
 type NotesType = {
   show(win: Window, data: any, collectionID: string, collectionName: string, libraryID: string): void;
@@ -35,6 +37,8 @@ const Notes: NotesType = {
     const tablesortkeys = JSON.parse(await TablePrefs.get(collectionID, "table-sort-key", "[]"));
     const hidekeys = JSON.parse(await TablePrefs.get(collectionID, "hide-key", "[]"));
     const rowhidekeys = JSON.parse(await TablePrefs.get(collectionID, "row-hide-key", "[]"));
+    const hidenamespaces = await Namespaces.hidden(collectionID);
+    const grouping = await Sections.of(String(collectionID));
 
     if (container) {
       const root = ReactDOM.createRoot(container);
@@ -50,6 +54,8 @@ const Notes: NotesType = {
             sortkeys={sortkeys}
             hidekeys={hidekeys}
             rowhidekeys={rowhidekeys}
+            hidenamespaces={hidenamespaces}
+            grouping={grouping}
             collectionid={collectionID}
             collectionname={collectionName}
             libraryid={libraryID}

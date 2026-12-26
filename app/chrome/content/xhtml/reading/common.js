@@ -161,8 +161,8 @@
    * id when that AI is offered here, else by its name; when neither is offered the AI is left as it
    * is and that is said.
    */
-  function applySettings(settings, { columnsInput, instructionInput, comment, provider, usable, say, claude }) {
-    columnsInput.value = (settings.columns || []).join(", ");
+  function applySettings(settings, { columns, instructionInput, comment, provider, usable, say, claude }) {
+    columns.set(settings.columns || []);
     instructionInput.value = settings.instruction || "";
     // Claude's thinking, when the set has one; a set from another AI or from before leaves it.
     if (settings.thinking && claude) claude.setThinking(settings.thinking);
@@ -180,6 +180,47 @@
     const match = byId || byName;
     if (match) provider.setValue(match.id);
     else if (settings.ai) say(`${settings.ai} is not set up here; the AI was left as it was.`);
+  }
+
+  /**
+   * The columns and their namespace: `get()` gives the whole tags, `set(tags)` puts them back as a
+   * namespace and the names after it when they all have the same one. Without namespaces
+   * (`io.namespaces` is null) it is the plain field it always was.
+   */
+  function mountColumns(io, { input, box, choices }) {
+    const known = io.namespaces || [];
+    const name = el("input", { type: "text", className: "new-name" });
+    name.setAttribute("aria-label", "New namespace");
+    const radio = (value, ...parts) => {
+      const button = el("input", { type: "radio", name: "namespace", value });
+      choices.append(el("label", {}, [button, ...parts]));
+      return button;
+    };
+    const none = radio("", el("span", { textContent: "None" }));
+    const ones = known.map((n) => radio(n, el("span", { textContent: n })));
+    const other = radio("", el("span", { textContent: "New:" }), name);
+    none.checked = true;
+    name.addEventListener("focus", () => (other.checked = true));
+    box.hidden = !io.namespaces;
+
+    /** The one chosen; of a new name, what can be one: the field below is cut at commas, a tag at its colon. */
+    const chosen = () => (other.checked ? name.value.split(/[:,]/)[0].trim() : (ones.find((o) => o.checked) || none).value);
+    return {
+      namespace: chosen,
+      get() {
+        const typed = input.value.split(",").map((c) => c.trim()).filter(Boolean);
+        return io.inNamespace ? typed.map((c) => io.inNamespace(c, chosen())) : typed;
+      },
+      set(tags) {
+        // A space after the colon is part of the tag, and would be lost by cutting it off.
+        const same = known.find((n) => tags.length && tags.every((t) => t.startsWith(`${n}:`) && /\S/.test(t[n.length + 1] || "")));
+        (ones[known.indexOf(same)] || none).checked = true;
+        input.value = tags.map((t) => (same ? t.slice(same.length + 1) : t)).join(", ");
+      },
+      onChange(fn) {
+        for (const e of [input, box]) for (const type of ["input", "change"]) e.addEventListener(type, fn);
+      },
+    };
   }
 
   /** The comment options as the form has them. */
@@ -381,5 +422,5 @@
     }
   }
 
-  window.ZeReading = { el, mountPresets, mountHistory, applySettings, commentOf, settingsLine, rememberFolds, mountClaude, claudeExtras };
+  window.ZeReading = { el, mountPresets, mountHistory, applySettings, mountColumns, commentOf, settingsLine, rememberFolds, mountClaude, claudeExtras };
 })();

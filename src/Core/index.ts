@@ -1,5 +1,6 @@
 import Page from "./Page";
 import Data from "./Data";
+import Display from "./Display";
 import Migrator from "./Migrator";
 import Database from "./Database";
 import Ai from "./Ai";
@@ -21,6 +22,7 @@ import Actions from "./Actions";
 type CoreType = {
   Page: typeof Page;
   Data: typeof Data;
+  Display: typeof Display;
   Migrator: typeof Migrator;
   Ai: typeof Ai;
   Database: typeof Database;
@@ -44,6 +46,7 @@ type CoreType = {
 const Core: CoreType = {
   Page,
   Data,
+  Display,
   Migrator,
   Ai,
   Database,

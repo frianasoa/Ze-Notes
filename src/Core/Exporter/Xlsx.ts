@@ -1,5 +1,8 @@
 import ExcelJS from "exceljs";
 import HtmlElements from "./HtmlElements";
+import { spans } from "../Namespaces/exports";
+import { isTitleRow, split } from "../Sections/exports";
+import { sheetNames } from "../Sections/plan";
 
 const Xlsx = {
   blockElements: HtmlElements.blockElements,
@@ -8,20 +11,40 @@ const Xlsx = {
 
   superBlockElements: new Set(["div", "p", "fieldset"]),
 
-  async start(table: HTMLTableElement) {
+  /** `byTab`: a sheet for each section, rather than their titles in one. */
+  async start(table: HTMLTableElement, byTab = false) {
     const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet("Sheet1");
+    const parts = byTab ? split(table) : null;
+    if (parts) {
+      const names = sheetNames(parts.map(({ name }) => name));
+      parts.forEach((part, i) => this.fill(workbook.addWorksheet(names[i]), part.table));
+    } else {
+      this.fill(workbook.addWorksheet("Sheet1"), table);
+    }
 
+    const blob = await workbook.xlsx.writeBuffer();
+    return new Blob([blob], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  },
+
+  fill(worksheet: ExcelJS.Worksheet, table: HTMLTableElement) {
     const rows = Array.from(table.rows);
     rows.forEach((row, rowIndex) => {
       const cells = Array.from((row as HTMLTableRowElement).cells);
       cells.forEach((cell, colIndex) => {
-        worksheet.getCell(rowIndex + 1, colIndex + 1).value = this.render(cell as HTMLTableCellElement);
+        worksheet.getCell(rowIndex + 1, colIndex + 1).value = HtmlElements.isMarkedField(cell as HTMLElement)
+          ? cell?.textContent?.trim() || ""
+          : this.render(cell as HTMLTableCellElement);
       });
+      if (isTitleRow(row as HTMLTableRowElement)) {
+        worksheet.getRow(rowIndex + 1).font = { bold: true };
+        const columns = (cells[0] as HTMLTableCellElement).colSpan;
+        if (columns > 1) worksheet.mergeCells(rowIndex + 1, 1, rowIndex + 1, columns);
+      }
     });
 
-    const blob = await workbook.xlsx.writeBuffer();
-    return new Blob([blob], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    for (const { start, columns } of spans(table)) {
+      if (columns > 1) worksheet.mergeCells(1, start + 1, 1, start + columns);
+    }
   },
 
   render(cell: HTMLElement): string {

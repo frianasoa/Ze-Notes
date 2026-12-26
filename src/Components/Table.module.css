@@ -31,6 +31,42 @@
   padding: 0!important;
 }
 
+/* Flat display: a line beside each item instead of boxes in boxes. The label of the main comment is
+   hidden in Table.tsx, since the settings can change it. */
+.flat :global(.main-fieldset) {
+  border: 0;
+  border-left: 3px solid rgba(128, 128, 128, 0.45);
+  margin: 0 0 0.8em;
+  padding: 0 0 0 0.5em;
+  min-width: 0;
+}
+
+.flat :global(.main-legend) {
+  display: none;
+}
+
+.flat :global(.sub-fieldset), .flat :global(.sub-fieldsets) {
+  border: 0!important;
+  margin: 0 0 0.4em!important;
+  padding: 0;
+  min-width: 0;
+}
+
+.flat :global(.sub-legend) {
+  font-size: 0.75em;
+  opacity: 0.65;
+  padding: 0;
+}
+
+.flat :global(.note) p {
+  margin: 0 0 0.3em;
+}
+
+.flat :global(.selection) {
+  border: 0!important;
+  border-radius: 3px;
+}
+
 legend[data-legend=""] {
   display: none;
 }
@@ -57,6 +93,16 @@ fieldset[data-legend=""] {
   }
   .tr td {
     color: red;
+  }
+
+  /* On a highlight whose colour is light, white cannot be read (Color.lightondark) */
+  .tr td :global(.selection)[data-light="true"] {
+    color: #1a1a1a;
+  }
+
+  /* Around the table, as its cells: the "Notes background color" is for the light theme */
+  body {
+    background-color: #121212!important;
   }
   
   header {
