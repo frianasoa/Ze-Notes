@@ -1,0 +1,91 @@
+---
+layout: site
+---
+{% assign h = site.data.home[page.lang] %}{% assign guide = site.data.site[page.lang].guide | relative_url %}{% assign latest = site.repository_url | append: "/releases/latest" %}<main id="content" data-guide="{{ guide }}">
+
+<section class="hero">
+<div>
+<h1>{{ h.title }}</h1>
+<p>{{ h.lead }}</p>
+<p class="do"><a class="button" href="{{ latest }}">{{ h.download }}</a> <a class="button second" href="https://youtu.be/{{ h.videos.list[0].id }}">{{ h.watch }}</a></p>
+<p class="small">{{ h.facts }}</p>
+</div>
+<figure>
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="{{ '/images/how-it-works.png' | relative_url }}"><img src="{{ '/images/how-it-works.gif' | relative_url }}" alt="{{ h.gif }}" width="1000" height="610"></picture>
+<figcaption>{{ h.invented }}</figcaption>
+</figure>
+</section>
+
+<section class="wide-picture">
+<div class="words">
+<h2>{{ h.table.title }}</h2>
+<div>
+<p>{{ h.table.text }}</p>
+<ul>{% for x in h.table.points %}<li>{{ x }}</li>{% endfor %}</ul>
+<p><a href="{{ guide }}{{ h.table.link }}">{{ h.table.more }}</a></p>
+</div>
+</div>
+<img src="{{ '/images/screenshot-main-01.png' | relative_url }}" alt="{{ h.table.picture }}" width="1500" height="850" loading="lazy">
+</section>
+
+<section class="side blue">
+<div>
+<h2>{{ h.ask.title }}</h2>
+<p>{{ h.ask.text }}</p>
+<ul>{% for x in h.ask.points %}<li>{{ x }}</li>{% endfor %}</ul>
+<p><a href="{{ guide }}{{ h.ask.link }}">{{ h.ask.more }}</a></p>
+</div>
+<figure>
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="{{ '/images/ask-ai.png' | relative_url }}"><img src="{{ '/images/ask-ai.gif' | relative_url }}" alt="{{ h.ask.picture }}" width="1000" height="610" loading="lazy"></picture>
+<figcaption>{{ h.ask.invented }}</figcaption>
+</figure>
+</section>
+
+<section class="wide-picture">
+<div class="words">
+<h2>{{ h.larger.title }}</h2>
+<div>
+<p>{{ h.larger.text }}</p>
+<p><a href="{{ guide }}{{ h.larger.link }}">{{ h.larger.more }}</a></p>
+</div>
+</div>
+<img src="{{ '/images/table-namespaces.png' | relative_url }}" alt="{{ h.larger.picture }}" width="1900" height="547" loading="lazy">
+</section>
+
+<section class="also">
+<h2>{{ h.also.title }}</h2>
+<ul>{% for x in h.also.list %}
+<li><a href="{{ guide }}{{ x.link }}">{{ x.name }}</a><span>{{ x.text }}</span></li>{% endfor %}
+</ul>
+</section>
+
+<section class="side green">
+<h2>{{ h.trust.title }}</h2>
+<div>
+<p>{{ h.trust.text }}</p>
+<ul>{% for x in h.trust.points %}<li>{{ x }}</li>{% endfor %}</ul>
+<p><a href="{{ guide }}{{ h.trust.link }}">{{ h.trust.more }}</a></p>
+</div>
+</section>
+
+<section id="videos" class="videos">
+<h2>{{ h.videos.title }}</h2>
+<p>{{ h.videos.text }}</p>
+<ul>{% for x in h.videos.list %}
+<li><a href="https://youtu.be/{{ x.id }}"><img src="{{ '/images/' | append: x.image | relative_url }}" alt="" width="640" height="360" loading="lazy"><strong>{{ x.name }}</strong></a><span>{{ x.text }} ({{ x.time }})</span></li>{% endfor %}
+</ul>
+</section>
+
+<section class="side yellow">
+<div>
+<h2>{{ h.install.title }}</h2>
+<p class="do"><a class="button" href="{{ latest }}">{{ h.download }}</a></p>
+<p class="small">{{ h.facts }}</p>
+</div>
+<div>
+<ol>{% for x in h.install.steps %}<li>{{ x }}</li>{% endfor %}</ol>
+<p><a href="{{ guide }}{{ h.install.link }}">{{ h.install.more }}</a></p>
+</div>
+</section>
+
+</main>

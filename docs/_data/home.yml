@@ -1,0 +1,141 @@
+# The words of the front page, in each language. The page itself is _layouts/home.html.
+
+en:
+  title: "Your Zotero highlights, in one table"
+  lead: "Tag what you highlight, and each tag becomes a column. Ze Notes puts the notes and highlights of all your papers side by side, inside Zotero, ready for your literature review."
+  download: "Download Ze Notes"
+  watch: "Watch the video (7 min)"
+  facts: "Free. For Zotero 7 to 11."
+  gif: "A passage is highlighted in a PDF and given a tag; the table opens with a column for each tag; the table is exported to Word"
+  invented: "The papers shown are invented."
+  table:
+    title: "One row for each paper, one column for each tag"
+    text: "Read down a column to compare all your papers on one question. Every quote keeps its colour, its source and its page."
+    points:
+      - "Edit notes in the table; the changes are saved in Zotero."
+      - "Move, hide, colour and resize the columns. Each table remembers its own."
+      - "Filter, sort, and find words."
+    more: "Work in the table"
+    link: "#work-in-the-table"
+    picture: "A table with a row for each paper and a column for each tag, with highlights in yellow, green and blue"
+  larger:
+    title: "It follows your review as it grows"
+    text: "Keep several studies in one collection, and show the columns of each under its name. Show the papers of your subcollections together, in sections or in tabs."
+    more: "Larger reviews"
+    link: "#larger-reviews"
+    picture: "A table where the columns of two studies are grouped under their names"
+  ask:
+    title: "Ask an AI, and check its sources"
+    text: "Click the columns, papers or cells to ask about, and write your question. The numbers in the answer lead to the highlight or the note each part comes from."
+    points:
+      - "Before you send, the panel says about how much text goes to the AI."
+      - "An answer can be kept as a note in Zotero, with links to its sources."
+      - "Optional: it works with your own API key, and the service bills you."
+    more: "Ask an AI"
+    link: "#ask-an-ai"
+    picture: "Two columns are chosen and a question is typed in the Ask AI panel; a number in the answer leads to its source in the table"
+    invented: "The papers are invented, and the answer was prepared for this example."
+  also:
+    title: "Also in Ze Notes"
+    list:
+      - { name: "Export", text: "Save the table for Word, Excel, the web or Markdown. It looks like the one on the screen.", link: "#export" }
+      - { name: "Reading pass", text: "An AI reads a PDF and proposes passages to highlight. You choose which ones to save.", link: "#reading-pass" }
+      - { name: "Merge duplicates", text: "Papers that you have twice become one, with the notes and highlights of both.", link: "#merge-duplicates" }
+      - { name: "Translation", text: "Translate quotes and notes with Google or DeepL, in the table and in the PDF reader.", link: "#translation" }
+      - { name: "Text in pictures", text: "Tesseract turns a picture of a page into text that you can search and quote.", link: "#tesseract" }
+      - { name: "Dropbox", text: "Send a collection to a co-researcher, with its PDFs, notes and highlights.", link: "#dropbox" }
+      - { name: "AI programs", text: "Let Claude Code, Codex or another program work with the collections that you allow.", link: "#ai-programs-mcp" }
+  trust:
+    title: "Your notes stay in Zotero"
+    text: "Ze Notes reads your notes and highlights from Zotero and saves your changes there: no second copy to look after. If you remove Ze Notes, they are still in your library."
+    points:
+      - "A note that you delete goes to Zotero's trash."
+      - "Nothing goes to an AI unless you ask one, or let an AI program connect."
+    more: "Where your data is"
+    link: "#where-your-data-is"
+  videos:
+    title: "Learn it with the videos"
+    text: "In English, with chapters."
+    list:
+      - { name: "For beginners", time: "7 min", text: "Install Ze Notes, make your first table, arrange it, export it.", id: "-k7j4ndPsRc", image: "video-1.jpg" }
+      - { name: "For larger reviews", time: "9 min", text: "Folders, several studies, duplicates, translation, Dropbox.", id: "iYhULAOvECs", image: "video-2.jpg" }
+      - { name: "Ask AI about your notes", time: "9 min", text: "An API key, Ask AI, the reading pass, AI programs.", id: "FKo5hb5EwC0", image: "video-3.jpg" }
+  install:
+    title: "Make your first table today"
+    steps:
+      - "Download the .xpi file. If your browser tries to install it, right-click the link and choose \"Save as\"."
+      - "In Zotero, open Tools → Plugins, and drag the file onto the window. Restart Zotero."
+      - "Highlight a passage in a PDF, and give it a tag."
+      - "Right-click the collection and choose \"Show notes\"."
+    more: "The same, step by step"
+    link: "#install-ze-notes"
+
+ja:
+  title: "Zotero のハイライトを、1つのテーブルに"
+  lead: "ハイライトにタグを付けると、タグごとに列ができます。Ze Notes は、すべての文献のノートとハイライトを Zotero の中で並べて表示します。文献レビューにすぐ使えます。"
+  download: "Ze Notes をダウンロード"
+  watch: "動画を見る(英語、7分)"
+  facts: "無料。Zotero 7～11 に対応。"
+  gif: "PDFの一節をハイライトしてタグを付けると、タグごとに列があるテーブルが開き、Word にエクスポートできる"
+  invented: "表示されている文献は架空のものです。"
+  table:
+    title: "文献ごとに1行、タグごとに1列"
+    text: "列を上から下へ読めば、1つの問いについてすべての文献を比べられます。引用には、色、出典、ページ番号が残ります。"
+    points:
+      - "ノートはテーブル上で編集でき、変更は Zotero に保存されます。"
+      - "列の移動、非表示、色分け、幅の変更ができ、テーブルごとに記憶されます。"
+      - "絞り込み、並べ替え、語句の検索ができます。"
+    more: "テーブルでの作業"
+    link: "#テーブルでの作業"
+    picture: "文献ごとに行、タグごとに列があり、黄、緑、青のハイライトが並ぶテーブル"
+  larger:
+    title: "レビューが大きくなっても"
+    text: "1つのコレクションで複数の研究を扱い、研究ごとに列をまとめて表示できます。サブコレクションの文献は、1つの一覧、セクション、タブのいずれかで表示できます。"
+    more: "大きなレビュー"
+    link: "#大きなレビュー"
+    picture: "2つの研究の列が、それぞれの名前の下にまとめられたテーブル"
+  ask:
+    title: "AIに質問し、出典を確かめる"
+    text: "質問の対象にする列、文献、セルをクリックして、質問を書きます。回答の中の番号から、もとになったハイライトやノートに移動できます。"
+    points:
+      - "送信する前に、AIに送られるテキストのおおよその量が表示されます。"
+      - "回答は、出典へのリンクとともに Zotero のノートとして保存できます。"
+      - "任意の機能です。ご自身の API キーを使い、料金はサービスから請求されます。"
+    more: "AIに質問"
+    link: "#aiに質問"
+    picture: "列を2つ選び、Ask AI のパネルに質問を入力すると、回答の中の番号からテーブル内の出典に移動できる"
+    invented: "文献は架空のもので、回答はこの例のために用意したものです。"
+  also:
+    title: "そのほかの機能"
+    list:
+      - { name: "エクスポート", text: "Word、Excel、ウェブページ、Markdown に、画面のテーブルと同じ見た目で保存します。", link: "#exportエクスポート" }
+      - { name: "Reading pass", text: "AIが PDF を読み、ハイライトする箇所を提案します。保存するものは自分で選びます。", link: "#reading-passaiによる通読" }
+      - { name: "重複の統合", text: "重複している文献を、両方のノートとハイライトを残して1つにまとめます。", link: "#merge-duplicates重複の統合" }
+      - { name: "翻訳", text: "Google または DeepL で、テーブルでも PDF リーダーでも引用とノートを翻訳できます。", link: "#translation翻訳" }
+      - { name: "画像の文字", text: "Tesseract が、ページの画像を検索や引用のできるテキストに変えます。", link: "#tesseract" }
+      - { name: "Dropbox", text: "PDF、ノート、ハイライトごと、コレクションを共同研究者に送れます。", link: "#dropbox" }
+      - { name: "AIプログラム", text: "Claude Code や Codex などのプログラムが、許可したコレクションを扱えます。", link: "#ai-programs-mcpaiプログラムとの接続" }
+  trust:
+    title: "ノートは Zotero の中に"
+    text: "Ze Notes は Zotero のノートとハイライトを読み取り、変更も Zotero に保存します。複製を別に管理する必要はありません。Ze Notes を削除しても、ノートとハイライトはライブラリに残ります。"
+    points:
+      - "削除したノートは Zotero のゴミ箱に移ります。"
+      - "AIに質問するか、AIプログラムの接続を許可しない限り、AIには何も送られません。"
+    more: "データの場所"
+    link: "#データの場所"
+  videos:
+    title: "動画で学ぶ"
+    text: "英語、チャプター付き。"
+    list:
+      - { name: "初めての方へ", time: "7分", text: "インストール、最初のテーブル、列の整理、エクスポート。", id: "-k7j4ndPsRc", image: "video-1.jpg" }
+      - { name: "大きなレビュー", time: "9分", text: "フォルダ、複数の研究、重複、翻訳、Dropbox。", id: "iYhULAOvECs", image: "video-2.jpg" }
+      - { name: "ノートについてAIに質問", time: "9分", text: "API キー、Ask AI、Reading pass、AIプログラム。", id: "FKo5hb5EwC0", image: "video-3.jpg" }
+  install:
+    title: "最初のテーブルを作る"
+    steps:
+      - ".xpi ファイルをダウンロードします。ブラウザがインストールしようとする場合は、リンクを右クリックして「名前を付けて保存」を選びます。"
+      - "Zotero で「ツール → プラグイン」を開き、ファイルをウィンドウにドラッグします。Zotero を再起動します。"
+      - "PDF の一節をハイライトして、タグを付けます。"
+      - "コレクションを右クリックして「Show notes」を選びます。"
+    more: "くわしい手順"
+    link: "#ze-notes-のインストール"

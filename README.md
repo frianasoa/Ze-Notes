@@ -122,13 +122,13 @@ Settings are available under "Edit → Settings" or "Tools → Ze Notes → Show
 
 **Appearance.** Set a background color and a text color per column, and add a prefix or suffix to column headings.
 
-**Several studies.** When a collection serves several studies, put the name of the study before a colon in your tags, such as `Study1:Results`. The table can then show the columns of each study together ([documentation](https://frianasoa.github.io/Ze-Notes/#namespaces), [video](https://youtu.be/iYhULAOvECs?t=137)).
+**Several studies.** When a collection serves several studies, put the name of the study before a colon in your tags, such as `Study1:Results`. The table can then show the columns of each study together ([documentation](https://frianasoa.github.io/Ze-Notes/guide.html#namespaces), [video](https://youtu.be/iYhULAOvECs?t=137)).
 
-**Subcollections.** The papers of the subcollections can be in one list, in sections, or in tabs ([documentation](https://frianasoa.github.io/Ze-Notes/#subcollections), [video](https://youtu.be/iYhULAOvECs?t=79)).
+**Subcollections.** The papers of the subcollections can be in one list, in sections, or in tabs ([documentation](https://frianasoa.github.io/Ze-Notes/guide.html#subcollections), [video](https://youtu.be/iYhULAOvECs?t=79)).
 
-**Papers that you have twice.** "Merge duplicates", in the context menu of a collection or of a heading, finds them and puts their notes and highlights together ([documentation](https://frianasoa.github.io/Ze-Notes/#merge-duplicates), [video](https://youtu.be/iYhULAOvECs?t=203)).
+**Papers that you have twice.** "Merge duplicates", in the context menu of a collection or of a heading, finds them and puts their notes and highlights together ([documentation](https://frianasoa.github.io/Ze-Notes/guide.html#merge-duplicates), [video](https://youtu.be/iYhULAOvECs?t=203)).
 
-**Parts of a comment.** Write `[[Summary]]` in a comment or a note, then your text below: each part has its own small title in the table ([documentation](https://frianasoa.github.io/Ze-Notes/#parts-of-a-comment), [video](https://youtu.be/iYhULAOvECs?t=38)).
+**Parts of a comment.** Write `[[Summary]]` in a comment or a note, then your text below: each part has its own small title in the table ([documentation](https://frianasoa.github.io/Ze-Notes/guide.html#parts-of-a-comment), [video](https://youtu.be/iYhULAOvECs?t=38)).
 
 **Search.** A find bar lets you search the table text.
 
@@ -176,7 +176,7 @@ Set up your AIs in the settings, under "My AIs": OpenAI, Gemini, DeepSeek, Claud
 
 **AI programs (MCP).** A program on your computer, such as Claude Code, can read the collections you allow and propose highlights, new references and corrections. Off by default.
 
-See the [documentation](https://frianasoa.github.io/Ze-Notes/) for each of them, and for a working example of a Custom service.
+See the [guide](https://frianasoa.github.io/Ze-Notes/guide.html#my-ais) for each of them, and for a working example of a Custom service.
 
 **A note on keys and cost.** API keys are saved on your machine, protected so that only your account on this computer can read them. What you ask is sent to the service you chose. Usage is billed by the provider, not by Ze Notes, so keep an eye on your provider dashboard and set spending limits there.
 
@@ -239,7 +239,7 @@ Click "Export" and pick a file name. The exported file opens when the export fin
 
 ▶ Video: [Send a collection to a co-researcher](https://youtu.be/iYhULAOvECs?t=404)
 
-With a Dropbox app of your own ([how to make one](https://frianasoa.github.io/Ze-Notes/#dropbox)), two actions appear in the heading context menu:
+With a Dropbox app of your own ([how to make one](https://frianasoa.github.io/Ze-Notes/guide.html#dropbox)), two actions appear in the heading context menu:
 
 - **Upload to Dropbox.** Exports the current collection, including notes, attachments, and annotations, zips it, and uploads it to Dropbox, for the co-researcher whose Zotero user name or e-mail address you type. The dialog shows the number of attachments, the total size, and an estimated processing time you can tune with an export speed slider.
 - **Download from Dropbox.** Lists the files that were sent to your Zotero user name, or to another name that you type. Downloading a file adds its papers to the selected collection, with their notes and highlights. It is a copy: downloading twice adds the papers twice.

@@ -1,5 +1,10 @@
-remote_theme: pages-themes/dinky@v0.2.0
+title: Ze Notes
+author: Fanantenana Rianasoa Andriariniaina
+description: "A free Zotero plugin that puts your highlights and notes in one table."
+repository_url: https://github.com/frianasoa/Ze-Notes
+url: https://frianasoa.github.io
+baseurl: /Ze-Notes
 plugins:
-  - jekyll-remote-theme
+  - jekyll-seo-tag
 kramdown:
   hard_wrap: true

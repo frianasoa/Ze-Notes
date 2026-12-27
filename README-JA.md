@@ -124,13 +124,13 @@ Zotero プラグイン全般については https://www.zotero.org/support/plugi
 
 **外観。** 列ごとに背景色と文字色を設定でき、列見出しに接頭辞や接尾辞を追加できます。
 
-**複数の研究。** 1つのコレクションを複数の研究で使う場合は、`Study1:Results` のように、タグのコロンの前に研究の名前を付けます。テーブルで各研究の列をまとめて表示できます([ドキュメント](https://frianasoa.github.io/Ze-Notes/index-ja.html#namespaces名前空間)、[動画](https://youtu.be/iYhULAOvECs?t=137))。
+**複数の研究。** 1つのコレクションを複数の研究で使う場合は、`Study1:Results` のように、タグのコロンの前に研究の名前を付けます。テーブルで各研究の列をまとめて表示できます([ドキュメント](https://frianasoa.github.io/Ze-Notes/guide-ja.html#namespaces名前空間)、[動画](https://youtu.be/iYhULAOvECs?t=137))。
 
-**サブコレクション。** サブコレクションの文献を、1つの一覧、セクション、タブのいずれかで表示できます([ドキュメント](https://frianasoa.github.io/Ze-Notes/index-ja.html#subcollectionsサブコレクション)、[動画](https://youtu.be/iYhULAOvECs?t=79))。
+**サブコレクション。** サブコレクションの文献を、1つの一覧、セクション、タブのいずれかで表示できます([ドキュメント](https://frianasoa.github.io/Ze-Notes/guide-ja.html#subcollectionsサブコレクション)、[動画](https://youtu.be/iYhULAOvECs?t=79))。
 
-**重複している文献。** コレクションまたは列見出しのコンテキストメニューの「Merge duplicates」で重複を探し、ノートとハイライトをまとめられます([ドキュメント](https://frianasoa.github.io/Ze-Notes/index-ja.html#merge-duplicates重複の統合)、[動画](https://youtu.be/iYhULAOvECs?t=203))。
+**重複している文献。** コレクションまたは列見出しのコンテキストメニューの「Merge duplicates」で重複を探し、ノートとハイライトをまとめられます([ドキュメント](https://frianasoa.github.io/Ze-Notes/guide-ja.html#merge-duplicates重複の統合)、[動画](https://youtu.be/iYhULAOvECs?t=203))。
 
-**コメントの部分。** コメントやノートに `[[Summary]]` と書き、その下に本文を書くと、テーブルで部分ごとに小さな見出しが付きます([ドキュメント](https://frianasoa.github.io/Ze-Notes/index-ja.html#コメントの部分パート)、[動画](https://youtu.be/iYhULAOvECs?t=38))。
+**コメントの部分。** コメントやノートに `[[Summary]]` と書き、その下に本文を書くと、テーブルで部分ごとに小さな見出しが付きます([ドキュメント](https://frianasoa.github.io/Ze-Notes/guide-ja.html#コメントの部分パート)、[動画](https://youtu.be/iYhULAOvECs?t=38))。
 
 **検索。** 検索バーでテーブル内のテキストを検索できます。
 
@@ -178,7 +178,7 @@ Ze Notes は、ノート、注釈、注釈コメントを次の2つのサービ�
 
 **AIプログラム(MCP)。** Claude Code のような、コンピュータ上のプログラムが、許可したコレクションを読み、ハイライト、新しい文献、修正を提案できます。初期状態ではオフです。
 
-それぞれの詳細と、Custom の動作する例は、[ドキュメント](https://frianasoa.github.io/Ze-Notes/index-ja.html)を参照してください。
+それぞれの詳細と、Custom の動作する例は、[ガイド](https://frianasoa.github.io/Ze-Notes/guide-ja.html#my-ais使用するai)を参照してください。
 
 **キーとコストについて。** APIキーは、このコンピュータの自分のアカウントだけが読み取れる形で、お使いのマシンに保存されます。質問の内容は、選んだサービスに送信されます。利用料金は Ze Notes ではなくプロバイダから請求されるため、プロバイダのダッシュボードを確認し、そちらで支出上限を設定してください。
 
@@ -241,7 +241,7 @@ Wordでは、テーブルはページの幅いっぱいになり、列が4つを
 
 ▶ 動画(英語): [Send a collection to a co-researcher](https://youtu.be/iYhULAOvECs?t=404)
 
-自分の Dropbox アプリ([作り方](https://frianasoa.github.io/Ze-Notes/index-ja.html#dropbox))を用意すると、見出しのコンテキストメニューに2つの操作が表示されます。
+自分の Dropbox アプリ([作り方](https://frianasoa.github.io/Ze-Notes/guide-ja.html#dropbox))を用意すると、見出しのコンテキストメニューに2つの操作が表示されます。
 
 - **Upload to Dropbox。** 現在のコレクションをノート・添付ファイル・注釈ごとエクスポートして zip 化し、Dropbox にアップロードします。共同研究者の Zotero ユーザー名かメールアドレスを入力します。ダイアログには添付ファイル数、合計サイズ、推定処理時間が表示され、エクスポート速度のスライダーで調整できます。
 - **Download from Dropbox。** 自分の Zotero ユーザー名、または入力した別の名前あてに送られたファイルの一覧を表示します。ダウンロードすると、文献がノートとハイライトごと、選択中のコレクションに追加されます。受け取るのはコピーで、2回ダウンロードすると文献も2つずつになります。

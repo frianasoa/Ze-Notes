@@ -1,0 +1,38 @@
+{% assign t = site.data.site[page.lang] %}{% assign releases = site.repository_url | append: "/releases" %}<!doctype html>
+<html lang="{{ page.lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% seo %}
+{% if page.layout == "guide" %}{% assign file = t.guide %}{% assign others = site.data.site[t.other.lang].guide %}{% else %}{% assign file = t.home %}{% assign others = site.data.site[t.other.lang].home %}{% endif %}<link rel="alternate" hreflang="{{ page.lang }}" href="{{ file | absolute_url }}">
+<link rel="alternate" hreflang="{{ t.other.lang }}" href="{{ others | absolute_url }}">
+<link rel="icon" type="image/png" href="{{ '/images/icon.png' | relative_url }}">
+<link rel="stylesheet" href="{{ '/assets/site.css' | relative_url }}?v={{ site.time | date: '%s' }}">
+</head>
+<body class="{{ page.layout }}">
+<a class="skip" href="#content">{{ t.skip }}</a>
+<header class="top">
+<a class="brand" href="{{ t.home | relative_url }}"><img src="{{ '/images/icon.png' | relative_url }}" alt="" width="36" height="36">Ze Notes</a>
+<nav>
+<a href="{{ t.home | relative_url }}"{% if page.layout == "home" %} aria-current="page"{% endif %}>{{ t.home_name }}</a>
+<a href="{{ t.guide | relative_url }}"{% if page.layout == "guide" %} aria-current="page"{% endif %}>{{ t.guide_name }}</a>
+<a class="wide" href="{{ t.home | relative_url }}#videos">{{ t.videos }}</a>
+<a class="wide" href="{{ site.repository_url }}">GitHub</a>
+<a href="{{ others | relative_url }}" lang="{{ t.other.lang }}" hreflang="{{ t.other.lang }}">{{ t.other.name }}</a>
+</nav>
+</header>
+{{ content }}
+<footer>
+{% if t.note %}<p>{{ t.note }}</p>{% endif %}
+<nav>
+<a href="{{ releases }}/latest">{{ t.download }}</a>
+<a href="{{ releases }}">{{ t.releases }}</a>
+<a href="{{ site.repository_url }}/issues">{{ t.issues }}</a>
+<a href="{{ site.repository_url }}">{{ t.source }}</a>
+<a href="{{ site.repository_url }}/blob/main/src/Core/Bridge/API.md">{{ t.bridge }}</a>
+</nav>
+<p>Ze Notes, {{ site.author }}</p>
+</footer>
+<script src="{{ '/assets/site.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>
+</body>
+</html>

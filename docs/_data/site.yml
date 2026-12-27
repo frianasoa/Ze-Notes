@@ -1,0 +1,30 @@
+# Words on every page, in each language.
+
+en:
+  home: "/"
+  guide: "/guide.html"
+  home_name: "Home"
+  guide_name: "Guide"
+  videos: "Videos"
+  download: "Download"
+  skip: "Skip to the content"
+  other: { name: "日本語", lang: "ja" }
+  issues: "Report a problem"
+  releases: "What is new"
+  source: "Source code"
+  bridge: "For page developers"
+
+ja:
+  home: "/index-ja.html"
+  guide: "/guide-ja.html"
+  home_name: "ホーム"
+  guide_name: "ガイド"
+  videos: "動画"
+  download: "ダウンロード"
+  skip: "本文へ"
+  other: { name: "English", lang: "en" }
+  issues: "問題を報告"
+  releases: "更新内容(英語)"
+  source: "ソースコード"
+  bridge: "ページ開発者向け(英語)"
+  note: "このサイトは英語版の翻訳で、訳文の確認はまだ行われていません。わかりにくい箇所は英語版をご覧ください。"
