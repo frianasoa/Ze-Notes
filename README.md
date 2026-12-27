@@ -4,6 +4,10 @@
 
 A Zotero plugin that displays your notes and annotations in editable tables, for literature reviews done directly inside Zotero.
 
+[![A passage is highlighted in a PDF and given a tag; the table opens with a column for each tag; the table is exported to Word](./docs/images/how-it-works.gif)](https://youtu.be/-k7j4ndPsRc)
+
+*Highlight, give a tag, open the table, export it. Click the picture for the full video (7 min).*
+
 ## Table of Contents
 
 1. [What is Ze Notes?](#what-is-ze-notes)
@@ -51,7 +55,6 @@ In English, with chapters:
 
 | Video | What it shows |
 |-------|---------------|
-| [Zotero for beginners](https://youtu.be/pVm20q4EKOE) (9 min) | New to Zotero? Install it, save your papers, read them, and cite them in Word |
 | [Ze-Notes for beginners](https://youtu.be/-k7j4ndPsRc) (7 min) | **Start here.** Install Ze-Notes, make your first table, arrange it, and export it to Word |
 | [Ze-Notes for advanced users](https://youtu.be/iYhULAOvECs) (9 min) | Several folders or studies in one table, papers that you have twice, translation, OCR, sharing with Dropbox |
 | [Ask AI about your notes](https://youtu.be/FKo5hb5EwC0) (9 min) | An API key, "Ask AI", the reading pass, AI programs, the browser bridge |
@@ -162,6 +165,10 @@ Set the target language and any keys in the settings. Once configured, the trans
 Set up your AIs in the settings, under "My AIs": OpenAI, Gemini, DeepSeek, Claude, or another service that you describe yourself (Custom). You need an API key from the service, and you can have several AIs of the same service, each with its own model and prompts.
 
 **Ask AI.** A button at the top right of the table opens a panel beside it. Click a column, a paper, a cell or the whole table, and write your question. The numbers in the answer lead to its sources in the table, and an answer can be saved as a note.
+
+![Two columns are chosen and a question is typed in the Ask AI panel; a number in the answer leads to its source in the table](./docs/images/ask-ai.gif)
+
+*The papers are invented, and the answer was prepared for this example.*
 
 **Prompts from the menus.** The context menus run a ready-made prompt on a single cell, a row, a column, the entire table, or just the part of a cell you selected. An "AI data settings" dialog, next to the AI actions, lets you choose which parts of your data (quotes, sources, author, and the individual tags and annotation parts) are sent. The selection is remembered per collection.
 
