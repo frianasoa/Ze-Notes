@@ -195,6 +195,17 @@ Google 翻訳はキーなしで動作します。Cloud Translation API キーを
 
 ![Translation の設定: 言語と2つの API キー](./images/settings-translation.png)
 
+### PDFリーダーで
+
+一部の操作は、Zotero の PDF リーダー内で、ハイライトしたテキストのコンテキストメニューから直接実行できます。
+
+- ハイライトを Google または DeepL で翻訳する
+- OpenAI、または「My AIs」に別の名前で追加したAIで、ハイライトに対してAIプロンプトを実行する
+
+結果は、どのサービスが生成したかを示す `[[Title]]` マーカー付きで注釈コメントに追記されます。
+
+ページを右クリックすると「Ze-Notes → Reading pass…」もあります。[Reading pass](#reading-passaiによる通読) を参照してください。
+
 ### Tesseract
 
 ▶ 動画(英語): [Read the text in a picture](https://youtu.be/iYhULAOvECs?t=347)、[Correct it with an AI](https://youtu.be/FKo5hb5EwC0?t=252)

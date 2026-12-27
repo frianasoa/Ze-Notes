@@ -195,6 +195,17 @@ The translation actions are in the context menu of the table and in the PDF read
 
 ![Translation settings: language and the two API keys](./images/settings-translation.png)
 
+### In the PDF reader
+
+Some actions are available directly in the Zotero PDF reader, from the context menu on highlighted text:
+
+- Translate the highlight with Google or DeepL
+- Run an AI prompt on the highlight, with OpenAI or an AI that you added under a name of its own in "My AIs"
+
+The result is appended to the annotation comment, under a `[[Title]]` marker that identifies which service produced it.
+
+A right-click on a page also has "Ze-Notes → Reading pass…": see [Reading pass](#reading-pass).
+
 ### Tesseract
 
 ▶ Videos: [Read the text in a picture](https://youtu.be/iYhULAOvECs?t=347), [Correct it with an AI](https://youtu.be/FKo5hb5EwC0?t=252)
