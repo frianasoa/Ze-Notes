@@ -1,7 +1,10 @@
 import { useEffect } from "react";
 import Prefs from "../Core/Prefs";
+import Shortcut from "../Core/Shortcut";
+import { useTableWindow } from "./DataContext";
 
 const Shortcuts = () => {
+  const win = useTableWindow();
   useEffect(() => {
     let zoom = 1.0;
     const minZoom = 0.5;
@@ -12,8 +15,8 @@ const Shortcuts = () => {
       zoom = Math.min(maxZoom, Math.max(minZoom, newZoom));
 
       // Apply zoom to the table content only, not the entire wrapper
-      const table = document.querySelector(".main-table") as HTMLElement;
-      const tableHeaders = document.querySelectorAll(".main-table thead th") as NodeListOf<HTMLElement>;
+      const table = win.document.querySelector(".main-table") as HTMLElement;
+      const tableHeaders = win.document.querySelectorAll(".main-table thead th") as NodeListOf<HTMLElement>;
 
       if (table) {
         // Set font size for the table content
@@ -34,10 +37,10 @@ const Shortcuts = () => {
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey && (e.key === "+" || e.key === "=")) {
+      if (Shortcut.ispressed(e) && (e.key === "+" || e.key === "=")) {
         e.preventDefault();
         applyZoom(zoom + step);
-      } else if (e.ctrlKey && e.key === "-") {
+      } else if (Shortcut.ispressed(e) && e.key === "-") {
         e.preventDefault();
         applyZoom(zoom - step);
       }
@@ -52,14 +55,14 @@ const Shortcuts = () => {
 
     initZoom();
 
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("wheel", handleWheel, { passive: false });
+    win.addEventListener("keydown", handleKeyDown);
+    win.addEventListener("wheel", handleWheel, { passive: false });
 
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("wheel", handleWheel);
+      win.removeEventListener("keydown", handleKeyDown);
+      win.removeEventListener("wheel", handleWheel);
     };
-  }, []);
+  }, [win]);
 
   return null;
 };

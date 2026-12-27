@@ -1,5 +1,5 @@
 /**
- * What the reading pass can ask of Claude and of no other AI here — AI zone.
+ * What the reading pass can ask of Claude and of no other AI here.
  *
  * Offered only when the AI chosen is Ze-Notes' Claude provider (the user's request, 2026-10-28):
  *

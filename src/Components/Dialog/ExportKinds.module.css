@@ -1,0 +1,25 @@
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4em;
+}
+
+.kind {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.5em;
+  border: solid 1px rgba(128, 128, 128, 0.6);
+  border-radius: 0.3em;
+  cursor: pointer;
+  user-select: none;
+}
+
+.kind:hover {
+  background-color: rgba(128, 128, 128, 0.15);
+}
+
+.chosen {
+  border-color: #0868d2;
+  box-shadow: inset 0 0 0 1px #0868d2;
+}

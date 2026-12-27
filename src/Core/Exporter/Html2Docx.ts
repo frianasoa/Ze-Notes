@@ -1,5 +1,6 @@
 import { Paragraph, TextRun, TableCell, IImageOptions, ImageRun, IRunOptions } from "docx";
 import HtmlElements from "./HtmlElements";
+import { fitted } from "./widths";
 
 const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
@@ -22,14 +23,18 @@ const Html2Docx = {
    * `label`, when given, prefixes every resulting paragraph with "Label: " (bold) - used by
    * YDocx's interview style, where each paragraph of a column repeats the column name as a
    * speaker-style tag instead of the column name appearing once as a heading.
+   * `widest`: of a picture, in pixels. Given for the cell of a table, where a little space after each
+   * paragraph stands for the empty ones.
    */
-  async parse(element: HTMLElement, label?: string): Promise<Paragraph[]> {
+  async parse(element: HTMLElement, label?: string, widest?: number): Promise<Paragraph[]> {
     if (HtmlElements.isMarkedField(element)) {
       const prefix = label ? [new TextRun({ text: label + ": ", bold: true })] : [];
       return [new Paragraph({ children: [...prefix, ...this.fieldruns(element)] })];
     }
     const children: Paragraph[] = [];
     let currentRuns: (TextRun | ImageRun)[] = [];
+    const incell = widest !== undefined;
+    const spaced = incell ? { spacing: { after: 80 } } : {};
     const prefixrun = (): TextRun[] => (label ? [new TextRun({ text: label + ": ", bold: true })] : []);
 
     async function processNode(node: Node, listLevel: number = 0): Promise<void> {
@@ -48,7 +53,7 @@ const Html2Docx = {
 
         if (Html2Docx.blockElements.has(tagName)) {
           if (currentRuns.length > 0) {
-            const parStyle = {}; //Html2Docx.getstyles(node as HTMLElement, true);
+            const parStyle = spaced; //Html2Docx.getstyles(node as HTMLElement, true);
             const parobject = { children: [...prefixrun(), ...currentRuns], ...parStyle };
             children.push(new Paragraph(parobject));
             currentRuns = [];
@@ -89,7 +94,11 @@ const Html2Docx = {
             for (const child of Array.from(element.childNodes)) {
               if (child) await processNode(child);
             }
-            children.push(new Paragraph({}));
+            if (!incell) children.push(new Paragraph({}));
+            else if (currentRuns.length > 0) {
+              children.push(new Paragraph({ children: [...prefixrun(), ...currentRuns], ...spaced }));
+              currentRuns = [];
+            }
           }
         } else if (tagName === "br") {
           currentRuns.push(new TextRun({ break: 1 }));
@@ -106,19 +115,16 @@ const Html2Docx = {
           td.style.left = "-9999px";
 
           window.document.body.appendChild(td);
-          const image = await Html2Docx.processImage(element);
+          const image = await Html2Docx.processImage(element, widest);
           currentRuns.push(image);
           window.document.body.removeChild(td);
         } else if (tagName === "a") {
           const href = element.getAttribute("href");
           const linkText = element.textContent?.trim() || href || "";
-          if (href) {
-            currentRuns.push(
-              new TextRun({
-                text: linkText,
-                style: "Hyperlink",
-              }),
-            );
+          // The table takes the address of most links away: their words stay
+          if (linkText) {
+            const space = /^\s/.test(element.nextSibling?.textContent ?? "") ? " " : "";
+            currentRuns.push(new TextRun({ text: linkText + space, ...(href ? { style: "Hyperlink" } : {}) }));
           }
         } else {
           const textStyle = Html2Docx.getstyles(node as HTMLElement);
@@ -137,7 +143,7 @@ const Html2Docx = {
     }
 
     if (currentRuns.length > 0) {
-      children.push(new Paragraph({ children: [...prefixrun(), ...currentRuns] }));
+      children.push(new Paragraph({ children: [...prefixrun(), ...currentRuns], ...spaced }));
     } else if (label && children.length === 0) {
       children.push(new Paragraph({ children: prefixrun() }));
     }
@@ -297,7 +303,7 @@ const Html2Docx = {
     }
   },
 
-  async processImage(el: HTMLElement): Promise<ImageRun | TextRun> {
+  async processImage(el: HTMLElement, widest?: number): Promise<ImageRun | TextRun> {
     let src = el.getAttribute("src") || el.getAttribute("alt");
     if (!src) return new TextRun("[Image missing]");
 
@@ -317,7 +323,8 @@ const Html2Docx = {
       const arrayBuffer = await blob.arrayBuffer();
       const mimeType = blob.type;
       const extension = mimeType.split("/")[1] as "jpg" | "png" | "gif" | "bmp";
-      let { width, height } = await this.imagesize(el as HTMLImageElement);
+      const size = await this.imagesize(el as HTMLImageElement);
+      let { width, height } = fitted(size.width, size.height, widest);
 
       if (el.className == "group-icon") {
         width = 10;

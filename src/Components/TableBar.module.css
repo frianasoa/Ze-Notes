@@ -1,0 +1,107 @@
+/* Beside the page's title, which is centred in what is left */
+.bar {
+  float: left;
+  display: flex;
+  gap: 0.3em;
+  margin: 0.8em;
+  font-size: 0.95em;
+  line-height: 1.4;
+}
+
+/* The place of "Ask AI" */
+.apart {
+  float: right;
+  width: 6.5em;
+  height: 3em;
+}
+
+.button {
+  display: inline-flex;
+  gap: 0.4em;
+  align-items: center;
+  min-height: 1.9em;
+  padding: 0.25em 0.7em;
+  border: 1px solid rgba(128, 128, 128, 0.6);
+  border-radius: 0.3em;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.button:hover:enabled,
+.button[aria-expanded="true"] {
+  background-color: rgba(128, 128, 128, 0.2);
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Something changed in Zotero */
+.button[data-changed="true"] {
+  border-color: #0a62c4;
+  background-color: #0a62c4;
+  color: white;
+}
+
+.button[data-changed="true"]:hover:enabled {
+  background-color: #084f9e;
+}
+
+/* An empty table says which word to click */
+.bar[data-words="true"] .label,
+.button[data-changed="true"] .label {
+  display: inline;
+}
+
+/* The page's header is the container (notes.xhtml) */
+@container (max-width: 1050px) {
+  .label {
+    display: none;
+  }
+}
+
+.filter {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 0.2em);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(128, 128, 128, 0.6);
+  border-radius: 0.3em;
+  background-color: white;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  color: #222;
+}
+
+.menu button {
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  padding: 0.35em 0.9em 0.35em 0.6em;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menu button:hover,
+.menu button:focus-visible {
+  background-color: rgba(128, 128, 128, 0.2);
+}
+
+@media (prefers-color-scheme: dark) {
+  .menu {
+    background-color: #121212;
+    color: white;
+  }
+}

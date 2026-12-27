@@ -1,5 +1,5 @@
 /**
- * What the reading pass asks a model, and how its answer is read — AI zone.
+ * What the reading pass asks a model, and how its answer is read.
  *
  * The model is asked for quotations copied word for word, each with a column and a one-line
  * comment, as JSON and nothing else. It is not trusted on the first point: every quote is then
@@ -8,9 +8,9 @@
  */
 
 export const DEFAULT_INSTRUCTION =
-  "Find what this paper says about its method, its main findings, and the gaps it names. Prefer sentences that state a result or a design choice over background.";
+  "Find what this paper says about its method, its main findings, and the limits it names. Prefer sentences that state a result or a design choice over background.";
 
-export const DEFAULT_COLUMNS = ["Method", "Findings", "Gap"];
+export const DEFAULT_COLUMNS = ["Method", "Findings", "Limits"];
 
 /** At most this many proposals per request, so an answer is not cut off mid-JSON. */
 export const MAX_PER_CHUNK = 12;

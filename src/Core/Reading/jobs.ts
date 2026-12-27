@@ -1,5 +1,5 @@
 /**
- * Reading passes sent to a batch API, kept until their answers are read — AI zone.
+ * Reading passes sent to a batch API, kept until their answers are read.
  *
  * Instead of asking part by part, the batch window can read the ticked papers and send their parts
  * as batches to Claude, OpenAI or Gemini (`batchapi.ts`), at half the price, the answers coming
@@ -22,15 +22,18 @@
  * time, so two batches ending together, even with a paper in common, never both write that paper's
  * passes at once.
  *
+ * A paper that cannot be read now (its PDF does not open, a part cut off cannot be asked again) stays
+ * in its job, with what was asked meanwhile, until the person tries again (`notRead`).
+ *
  * A part is known in a batch as `p<attachment id>_<first page>_<last page>`: the pages read
  * again give the same parts (`chunks`), and so find their answers.
  */
 import Prefs from "../Prefs";
 import { directAi } from "./ai";
 import { withReader } from "./background";
-import { batchApiFor } from "./batchapi";
+import { apikeyOf, batchApiFor, batchError } from "./batchapi";
 import type { BatchAnswer, BatchApi, BatchState } from "./batchapi";
-import { partKey, passFor } from "./pass";
+import { NothingRead, Unfinished, partKey, passFor } from "./pass";
 import type { PassChoice } from "./pass";
 import { chunks, systemPrompt, userMessage } from "./prompt";
 import { readPages } from "./text";
@@ -51,7 +54,20 @@ export interface JobPaper {
   batchId: string;
   /** Its answers read and its pass kept (or found impossible), so a second look skips it. */
   done?: boolean;
+  /** Halves of parts cut off, asked directly while the paper is not done: their answers, by `partKey`. */
+  asked?: Record<string, string>;
 }
+
+/** A paper whose answers could not be read when they were looked at. */
+export interface NotRead {
+  label: string;
+  why: string;
+  /** Some of its answers are there: a pass can be made without the others. */
+  partly: boolean;
+}
+
+/** What to do about the papers that could not be read: try them again, or make their pass without what is missing. */
+export type Again = "again" | "without";
 
 export interface BatchJob {
   version: 1;
@@ -103,6 +119,21 @@ const reading = queue();
 const sending = new Set<string>();
 /** Batches whose answers are being read now. */
 const collecting = new Set<string>();
+/**
+ * The papers that could not be read since Zotero started, by batch and PDF. They are tried again when the person says
+ * so, not every minute: it may cost, and opens the PDF.
+ */
+const left = new Map<string, NotRead>();
+const leftKey = (paper: JobPaper): string => `${paper.batchId}/${paper.attachmentID}`;
+
+/** The papers of a job that could not be read, and why. */
+export const notRead = (job: BatchJob): NotRead[] =>
+  job.papers.flatMap((paper) => (paper.done ? [] : (left.get(leftKey(paper)) ?? [])));
+
+/** How long to wait before trying once more to note down what was sent. */
+const RETRY_MS = 2000;
+
+const messageOf = (e: unknown): string => String((e as Error)?.message ?? e);
 
 /** A job as kept; one kept before batches were listed has its one batch under its own id. */
 function readJob(raw: unknown): BatchJob | null {
@@ -119,9 +150,10 @@ function readJob(raw: unknown): BatchJob | null {
   return job;
 }
 
+/** Null when it is not kept (any more); throws when the database cannot be read. */
 async function load(id: string): Promise<BatchJob | null> {
+  const raw = await Prefs.get(PREFIX + id);
   try {
-    const raw = await Prefs.get(PREFIX + id);
     return raw ? readJob(JSON.parse(String(raw))) : null;
   } catch {
     return null;
@@ -180,6 +212,8 @@ export async function submitJob(options: {
   /** A paper left out, and why. */
   onSkipped(itemID: number, why: string): void;
   shouldStop(): boolean;
+  /** Asked before each paper: throws, with the reason, when the AI can no longer be used. */
+  checkAi(): Promise<void>;
 }): Promise<BatchJob | null> {
   const { choice, model, mode } = options;
   const api = apiOf(options.provider);
@@ -192,8 +226,35 @@ export async function submitJob(options: {
     requests: Array<{ key: string; body: unknown }>;
   }> = [];
   let chars = 0;
+  /** What was sent and is not in the job's record yet. */
+  const unkept: { papers: JobPaper[]; batches: BatchJob["batches"] } = { papers: [], batches: {} };
 
-  /** Sends one batch and adds its papers to the job, the job kept from its first batch on. */
+  /** Adds to the job's record what was sent and is not in it yet: the job is kept from its first batch on. */
+  async function note(): Promise<void> {
+    await records(async () => {
+      const now: BatchJob = (await load(id)) ?? {
+        version: 1,
+        id,
+        provider: options.provider,
+        ai: options.ai,
+        mode,
+        created: new Date().toISOString(),
+        title: options.title,
+        model,
+        choice,
+        papers: [],
+        batches: {},
+      };
+      now.papers.push(...unkept.papers);
+      Object.assign(now.batches, unkept.batches);
+      await save(now);
+      job = now;
+    });
+    unkept.papers = [];
+    unkept.batches = {};
+  }
+
+  /** Sends one batch and adds its papers to the job. */
   async function send(group: typeof gathered): Promise<void> {
     const requests = group.flatMap((g) => g.requests);
     if (requests.length > api.maxRequests) {
@@ -204,35 +265,24 @@ export async function submitJob(options: {
     const made = await api.create(model, requests);
     const { id: batchId, ...state } = made;
     const papers = group.map((g) => ({ ...g.paper, batchId }));
-    if (!job) {
-      job = {
-        version: 1,
-        id,
-        provider: options.provider,
-        ai: options.ai,
-        mode,
-        created: new Date().toISOString(),
-        title: options.title,
-        model,
-        choice,
-        papers,
-        batches: { [batchId]: state },
-      };
-      await records(() => save(job!));
-    } else {
-      job =
-        (await update(id, (j) => {
-          j.papers.push(...papers);
-          j.batches[batchId] = state;
-        })) ?? job;
+    unkept.papers.push(...papers);
+    unkept.batches[batchId] = state;
+    try {
+      await note();
+    } catch (e) {
+      // Sent all the same: it is kept with the next paper sent, or at the end.
+      throw new Error(`Sent to ${api.label}, but Ze-Notes could not note it down (batch ${batchId}): ${messageOf(e)}`);
     }
     for (const p of papers) options.onSent(p.itemID, p.parts);
   }
 
   sending.add(id);
+  /** Why the one batch for all is not noted down. */
+  let lost: unknown;
   try {
     for (const paper of options.papers) {
       if (options.shouldStop()) break;
+      await options.checkAi();
       let entry: (typeof gathered)[number];
       try {
         options.onProgress(paper.itemID, "Opening the PDF…");
@@ -255,7 +305,7 @@ export async function submitJob(options: {
         continue;
       }
       if (mode === "paper") {
-        options.onProgress(paper.itemID, "Sending it to Claude…");
+        options.onProgress(paper.itemID, `Sending it to ${api.label}…`);
         try {
           await send([entry]);
         } catch (e) {
@@ -271,38 +321,64 @@ export async function submitJob(options: {
           `These papers are too long for one batch of ${api.label}. Tick fewer papers, or send one batch per paper.`,
         );
       }
-      await send(gathered);
+      try {
+        await send(gathered);
+      } catch (e) {
+        if (unkept.papers.length === 0) throw e;
+        lost = e;
+      }
     }
-    return job;
   } finally {
+    if (unkept.papers.length > 0) {
+      // Without its record a batch goes on, is billed, and its answers are never read.
+      await Zotero.Promise.delay(RETRY_MS);
+      try {
+        await note();
+        lost = undefined;
+      } catch {
+        // Said already, with the batch's id.
+      }
+    }
     sending.delete(id);
   }
+  if (lost) throw lost;
+  return job;
 }
 
 /**
- * Asks Claude how far each of a job's batches has got, and reads the answers of each that has
- * ended. Returns the job as it stands, or null once all its papers are read and it is forgotten.
+ * Asks the provider how far each of a job's batches has got, and reads the answers of each that has
+ * ended. Returns the job as it stands, or null once all its papers are read and it is forgotten. A batch
+ * that cannot be checked does not hold back the others: its reason is thrown at the end. With `again`,
+ * the papers that could not be read before are tried too; with "without", only those that have some answers.
  */
 export async function checkJob(
   id: string,
   hooks: {
     onProgress(itemID: number, message: string): void;
-    onPaper(itemID: number, outcome: { ok: boolean; message: string }): void;
+    /** `waiting` when the paper is left for later, its answers not read. */
+    onPaper(itemID: number, outcome: { ok: boolean; message: string; waiting?: boolean }): void | Promise<void>;
   },
+  again?: Again,
 ): Promise<BatchJob | null> {
   const job = await load(id);
   if (!job) return null;
   const api = apiOf(job.provider);
-  const open = [...new Set(job.papers.filter((p) => !p.done).map((p) => p.batchId))];
+  const open = [...new Set(job.papers.filter((p) => toRead(p, again)).map((p) => p.batchId))];
+  const failures: unknown[] = [];
   for (const batchId of open) {
     if (collecting.has(batchId)) continue;
-    const { handle, ...state } = await api.check(batchId);
-    await update(id, (j) => {
-      // Gemini's keys, kept from the sending, stay.
-      j.batches[batchId] = { ...j.batches[batchId], ...state };
-    });
-    if (state.status === "ended") await reading(() => collect(id, batchId, handle, hooks));
+    try {
+      const { handle, ...state } = await api.check(batchId);
+      await update(id, (j) => {
+        // Gemini's keys, kept from the sending, stay.
+        j.batches[batchId] = { ...j.batches[batchId], ...state };
+      });
+      if (state.status === "ended") await reading(() => collect(id, batchId, handle, hooks, again));
+    } catch (e) {
+      failures.push(batchError(api.label, e));
+    }
   }
+  if (failures.length > 0) throw failures[0];
   return records(async () => {
     const now = await load(id);
     if (!now) return null;
@@ -314,6 +390,17 @@ export async function checkJob(
   });
 }
 
+/** Whether a paper's answers are to be read now. */
+function toRead(paper: JobPaper, again: Again | undefined): boolean {
+  if (paper.done) return false;
+  const before = left.get(leftKey(paper));
+  if (again === "without") return Boolean(before?.partly);
+  return !before || again === "again";
+}
+
+/** A part cut off could not be asked again, for want of a key, before anything was: the paper is left for later. */
+class AskLater extends Error {}
+
 /** Reads one ended batch's answers into its papers' passes. */
 async function collect(
   id: string,
@@ -321,14 +408,30 @@ async function collect(
   handle: unknown,
   hooks: {
     onProgress(itemID: number, message: string): void;
-    onPaper(itemID: number, outcome: { ok: boolean; message: string }): void;
+    onPaper(itemID: number, outcome: { ok: boolean; message: string; waiting?: boolean }): void | Promise<void>;
   },
+  again: Again | undefined,
 ): Promise<void> {
+  // A window closed meanwhile does not stop the reading.
+  const progress = (itemID: number, message: string): void => {
+    try {
+      hooks.onProgress(itemID, message);
+    } catch {
+      // Nobody to tell.
+    }
+  };
+  const tell: typeof hooks.onPaper = async (itemID, outcome) => {
+    try {
+      await hooks.onPaper(itemID, outcome);
+    } catch {
+      // Nobody to tell.
+    }
+  };
   collecting.add(batchId);
   try {
     const job = await load(id);
     // Another window may have read them while this one waited its turn.
-    const todo = job?.papers.filter((p) => p.batchId === batchId && !p.done) ?? [];
+    const todo = job?.papers.filter((p) => p.batchId === batchId && toRead(p, again)) ?? [];
     if (!job || todo.length === 0) return;
     const api = apiOf(job.provider);
     const { answers: all, why } = await api.answers(batchId, handle, job.batches[batchId]!);
@@ -342,25 +445,62 @@ async function collect(
         const [first, last] = cid.slice(prefix.length).split("_").map(Number);
         answers.set(partKey({ first: first!, last: last! }), answer);
       }
+      const change = (what: (kept: JobPaper) => void): Promise<BatchJob | null> =>
+        update(id, (j) => {
+          const kept = j.papers.find((p) => p.batchId === batchId && p.attachmentID === paper.attachmentID);
+          if (kept) what(kept);
+        });
+      let outcome: { ok: boolean; message: string };
       try {
-        hooks.onProgress(paper.itemID, "Opening the PDF…");
+        progress(paper.itemID, "Opening the PDF…");
         const run = await withReader(paper.attachmentID, (reader) =>
-          passFor(reader, ai, job.choice, (m) => hooks.onProgress(paper.itemID, m), {
+          passFor(reader, ai, job.choice, (m) => progress(paper.itemID, m), {
             id: batchId,
             answers,
             ...(why ? { why } : {}),
+            asked: new Map(Object.entries(paper.asked ?? {})),
+            async keep(key, answer) {
+              try {
+                await change((kept) => (kept.asked = { ...kept.asked, [key]: answer }));
+              } catch {
+                // It goes into the pass now; only a second try would ask for it again.
+              }
+            },
+            without: again === "without",
+            async canAsk() {
+              try {
+                await apikeyOf(ai.id);
+              } catch (e) {
+                throw new AskLater(messageOf(e));
+              }
+            },
           }),
         );
         const missing = run.missing.length ? `, ${run.missing.length} not in the PDF` : "";
         const problems = run.problems.length ? ` (${run.problems.length} part(s) could not be read)` : "";
-        hooks.onPaper(paper.itemID, { ok: true, message: `${run.items.length} found${missing}${problems}` });
+        outcome = { ok: true, message: `${run.items.length} found${missing}${problems}` };
       } catch (e) {
-        hooks.onPaper(paper.itemID, { ok: false, message: String((e as Error)?.message ?? e) });
+        if (e instanceof AskLater) {
+          const message = `Not read yet: an answer was cut off and has to be asked again. ${e.message}`;
+          await tell(paper.itemID, { ok: false, waiting: true, message });
+          continue;
+        }
+        if (!(e instanceof NothingRead)) {
+          const why = messageOf(e);
+          const partly = e instanceof Unfinished && [...answers.values()].some((answer) => answer.ok);
+          left.set(leftKey(paper), { label: paper.label, why, partly });
+          const message = `Not read yet: ${why}`;
+          await tell(paper.itemID, { ok: false, waiting: true, message });
+          continue;
+        }
+        outcome = { ok: false, message: messageOf(e) };
       }
-      await update(id, (j) => {
-        const kept = j.papers.find((p) => p.batchId === batchId && p.attachmentID === paper.attachmentID);
-        if (kept) kept.done = true;
+      left.delete(leftKey(paper));
+      await change((kept) => {
+        kept.done = true;
+        delete kept.asked;
       });
+      await tell(paper.itemID, outcome);
     }
   } finally {
     collecting.delete(batchId);
@@ -372,31 +512,73 @@ export async function cancelJob(id: string): Promise<BatchJob | null> {
   const job = await load(id);
   if (!job) return null;
   const api = apiOf(job.provider);
+  const failures: unknown[] = [];
   for (const [batchId, state] of Object.entries(job.batches)) {
     if (state.status !== "in_progress") continue;
-    const now = await api.cancel(batchId);
-    await update(id, (j) => {
-      j.batches[batchId] = { ...j.batches[batchId], ...now };
-    });
+    try {
+      const now = await api.cancel(batchId);
+      await update(id, (j) => {
+        j.batches[batchId] = { ...j.batches[batchId], ...now };
+      });
+    } catch (e) {
+      failures.push(batchError(api.label, e));
+    }
   }
+  if (failures.length > 0) throw failures[0];
   return load(id);
 }
 
-/** Forgets a job without reading its answers, cancelling its batches still running first. */
-export async function discardJob(id: string): Promise<void> {
+/**
+ * Cancels a batch to be forgotten: its state then. Throws when it may still be running, or be known to another
+ * account.
+ */
+async function cancelled(api: BatchApi, batchId: string): Promise<BatchState> {
+  try {
+    return await api.cancel(batchId);
+  } catch (refused) {
+    const unknown = batchError(api.label, refused);
+    if (unknown !== refused) throw unknown;
+    // Refused because it has ended, or was cancelled already? Each provider says so in its own way: its state tells.
+    try {
+      const { status, counts } = await api.check(batchId);
+      if (status !== "in_progress") return { status, counts };
+    } catch (e) {
+      const why = batchError(api.label, e);
+      if (why !== e) throw why;
+    }
+    throw refused;
+  }
+}
+
+/**
+ * Forgets a job without reading its answers, cancelling its batches still running first. Null once it is forgotten.
+ * When a batch could not be cancelled, it may go on and be billed: the job is kept, and the reason returned, for the
+ * person to decide; with `anyway` it is forgotten without cancelling.
+ */
+export async function discardJob(id: string, anyway = false): Promise<string | null> {
   const job = await load(id);
-  if (!job) return;
+  if (!job) return null;
   if (sending.has(id)) throw new Error("It is still being sent; stop the sending first.");
   if (Object.keys(job.batches).some((b) => collecting.has(b))) {
     throw new Error("Its answers are being read now; wait for them to finish.");
   }
-  for (const [batchId, state] of Object.entries(job.batches)) {
-    if (state.status === "ended") continue;
+  const running = anyway ? [] : Object.entries(job.batches).filter(([, state]) => state.status !== "ended");
+  const refusals: string[] = [];
+  for (const [batchId] of running) {
     try {
-      await apiOf(job.provider).cancel(batchId);
-    } catch {
-      // Already ended, or no longer known to Claude: forgotten all the same.
+      const now = await cancelled(apiOf(job.provider), batchId);
+      await update(id, (j) => {
+        j.batches[batchId] = { ...j.batches[batchId], ...now };
+      });
+    } catch (e) {
+      refusals.push(messageOf(e));
     }
   }
+  if (refusals.length > 0) {
+    const what = running.length === 1 ? "The batch" : `${refusals.length} of the ${running.length} batches`;
+    return `${what} could not be canceled: ${refusals[0]}`;
+  }
   await records(() => Prefs.remove(PREFIX + id));
+  for (const paper of job.papers) left.delete(leftKey(paper));
+  return null;
 }

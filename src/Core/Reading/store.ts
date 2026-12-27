@@ -1,5 +1,5 @@
 /**
- * Every reading pass of each PDF, kept so any of them can be opened again — AI zone.
+ * Every reading pass of each PDF, kept so any of them can be opened again.
  *
  * A run costs the person time and API credit, and its proposals stay worth having: to save more
  * later, to delete a highlight, to add a deleted one back, to change a comment. And passes with
@@ -16,6 +16,12 @@
  * Whether a proposal is saved is not stored but asked of Zotero when a pass is opened: its
  * highlight has the key the pass gave it, so one deleted in Zotero since reads as unsaved, and one
  * saved from another window reads as saved.
+ *
+ * A pass that cannot be stored is held until Zotero closes (`addOrHold`): it shows with the others, and is
+ * stored with the next change to them.
+ *
+ * What is stored and cannot be read is never written over: it is first set aside, as it is, under
+ * `reading-pass-damaged/<libraryID>/<attachmentKey>/<date>`, and the person is told.
  */
 import Prefs from "../Prefs";
 import type { Thinking } from "./claude";
@@ -74,6 +80,7 @@ interface KeptFile {
 }
 
 const PREFIX = "reading-pass/";
+const DAMAGED = "reading-pass-damaged/";
 const keyOf = (libraryID: number, attachmentKey: string): string => `${PREFIX}${libraryID}/${attachmentKey}`;
 
 /**
@@ -112,25 +119,51 @@ function isRun(value: unknown): value is KeptRun {
   return v["version"] === 2 && typeof v["id"] === "string" && Array.isArray(v["items"]);
 }
 
-/** The passes kept under this PDF's own key. */
-async function ownRuns(libraryID: number, attachmentKey: string): Promise<KeptRun[]> {
+/** The passes in what is stored, and whether that is all there is in it: a damaged one is left out. */
+function read(raw: unknown): { runs: KeptRun[]; whole: boolean } {
+  if (!raw) return { runs: [], whole: true };
   try {
-    const raw = await Prefs.get(keyOf(libraryID, attachmentKey));
-    if (!raw) return [];
-    const data: unknown = JSON.parse(String(raw));
-    if (typeof data !== "object" || data === null) return [];
-    const d = data as Record<string, unknown>;
-    if (d["version"] === 2 && Array.isArray(d["runs"])) return (d["runs"] as unknown[]).filter(isRun);
+    const d = JSON.parse(String(raw)) as Record<string, unknown>;
+    if (d["version"] === 2 && Array.isArray(d["runs"])) {
+      const runs = (d["runs"] as unknown[]).filter(isRun);
+      return { runs, whole: runs.length === d["runs"].length };
+    }
     const old = fromVersion1(d);
-    return old ? [old] : [];
+    return old ? { runs: [old], whole: true } : { runs: [], whole: false };
   } catch {
     // Passes that will not read are no passes; the window starts empty.
-    return [];
+    return { runs: [], whole: false };
   }
 }
 
-/** Every pass of this PDF and of those merged into it, oldest first; none when it has never been read. */
-export async function loadRuns(libraryID: number, attachmentKey: string): Promise<KeptRun[]> {
+/** The passes that could not be stored, by the key they go under. */
+const held = new Map<string, KeptRun[]>();
+
+/** By id: of two with the same, the later in the list is the one that counts. */
+const oneOfEach = (runs: KeptRun[]): KeptRun[] => [...new Map(runs.map((run) => [run.id, run])).values()];
+
+/** The passes kept under this PDF's own key, and those held. Throws when the database cannot be read. */
+async function ownRuns(libraryID: number, attachmentKey: string): Promise<KeptRun[]> {
+  const key = keyOf(libraryID, attachmentKey);
+  return oneOfEach([...read(await Prefs.get(key)).runs, ...(held.get(key) ?? [])]);
+}
+
+/** Before what is stored under a key is written over or removed: keeps it elsewhere when it cannot all be read. */
+async function setAside(key: string): Promise<void> {
+  const raw = await Prefs.get(key);
+  if (read(raw).whole) return;
+  const aside = `${DAMAGED}${key.slice(PREFIX.length)}/${new Date().toISOString()}`;
+  await Prefs.set(aside, String(raw));
+  const win = Zotero.getMainWindow();
+  const message =
+    "Some earlier reading passes of a PDF could not be read: what is stored is damaged. It is not deleted, but kept " +
+    `in Ze-Notes' database as "${aside}". The highlights saved in Zotero are still there.`;
+  // Not at once: a batch being read would wait for the answer.
+  win?.setTimeout(() => win.alert(message), 0);
+}
+
+/** As `loadRuns`, but throws when the database cannot be read: the list is then not to be written back. */
+async function allRuns(libraryID: number, attachmentKey: string): Promise<KeptRun[]> {
   const own = await ownRuns(libraryID, attachmentKey);
   const replaced = replacedKeys(libraryID, attachmentKey);
   const merged = (await Promise.all(replaced.map((key) => ownRuns(libraryID, key)))).flat();
@@ -138,6 +171,16 @@ export async function loadRuns(libraryID: number, attachmentKey: string): Promis
   // By id, the PDF's own last: a pass moved here already is the one that carries the later edits.
   const byId = new Map([...merged, ...own].map((run) => [run.id, run]));
   return [...byId.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+/** Every pass of this PDF and of those merged into it, oldest first; none when it has never been read. */
+export async function loadRuns(libraryID: number, attachmentKey: string): Promise<KeptRun[]> {
+  try {
+    return await allRuns(libraryID, attachmentKey);
+  } catch {
+    // Passes that cannot be read are not shown; the window has those held, if any.
+    return held.get(keyOf(libraryID, attachmentKey)) ?? [];
+  }
 }
 
 const inTurn = turns();
@@ -153,16 +196,42 @@ function changeRuns(libraryID: number, attachmentKey: string, change: (runs: Kep
     for (const replaced of replacedKeys(libraryID, attachmentKey)) {
       if ((await ownRuns(libraryID, replaced)).length > 0) moved.push(keyOf(libraryID, replaced));
     }
-    const file: KeptFile = { version: 2, runs: change(await loadRuns(libraryID, attachmentKey)) };
+    const file: KeptFile = { version: 2, runs: change(await allRuns(libraryID, attachmentKey)) };
+    for (const changed of [key, ...moved]) await setAside(changed);
     await Prefs.set(key, JSON.stringify(file));
+    held.delete(key);
     // Only once they are safe under the new key.
-    for (const old of moved) await Prefs.remove(old);
+    for (const old of moved) {
+      await Prefs.remove(old);
+      held.delete(old);
+    }
   });
 }
 
 /** Adds a pass, newest last. */
 export async function addRun(libraryID: number, attachmentKey: string, run: KeptRun): Promise<void> {
   await changeRuns(libraryID, attachmentKey, (runs) => [...runs.filter((r) => r.id !== run.id), run]);
+}
+
+/**
+ * Adds a pass that was paid for and cannot be had again: when it cannot be stored it is held, and the person is told.
+ * Not for what can be read again later, such as a batch's answers.
+ */
+export async function addOrHold(libraryID: number, attachmentKey: string, run: KeptRun): Promise<void> {
+  try {
+    await addRun(libraryID, attachmentKey, run);
+  } catch (e) {
+    const key = keyOf(libraryID, attachmentKey);
+    const said = held.size > 0;
+    held.set(key, oneOfEach([...(held.get(key) ?? []), run]));
+    // Once, not for each paper of a long list.
+    if (said) return;
+    const why = String((e as Error)?.message ?? e);
+    const win = Zotero.getMainWindow();
+    const message = `Reading passes cannot be stored now (${why}).\n\nThey are kept until Zotero closes: save their highlights before.`;
+    // Not at once: the papers still to be read would wait for the answer.
+    win?.setTimeout(() => win.alert(message), 0);
+  }
 }
 
 /** Forgets one pass. Highlights it saved stay in Zotero; that is the caller's to decide. */
@@ -196,7 +265,9 @@ export function renamePasses(change: (column: string) => string): Promise<void> 
       }));
       if (JSON.stringify(renamed) === JSON.stringify(runs)) continue;
       const file: KeptFile = { version: 2, runs: renamed };
+      await setAside(key);
       await Prefs.set(key, JSON.stringify(file));
+      held.delete(key);
     }
   });
 }

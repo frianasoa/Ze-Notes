@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useRef, useContext, useCallback } from "react";
 import { FaRegTrashCan, FaPencil } from "react-icons/fa6";
 import Utils from "../Core/Utils";
-import DataContext from "./DataContext";
+import WebPictures from "../Core/WebPictures";
+import ZoteroLinks from "../Core/ZoteroLinks";
+import { followlink } from "./Chat/show";
+import DataContext, { useTableWindow } from "./DataContext";
 import NoteTextMenu from "./MenuItems/NoteTextMenu";
 import NoteImageMenu from "./MenuItems/NoteImageMenu";
 import Icons from "./MenuItems/Icons";
@@ -11,9 +14,13 @@ type NoteElementProps = {
 };
 
 const NoteElement: React.FC<NoteElementProps> = ({ item }) => {
-  const [htmls, setHtmls] = useState<any>({ Default: item.text });
+  // The pictures from the web wait for a click when the settings say so
+  const [webpictures, setWebpictures] = useState(() => !WebPictures.onclick());
+  const text = webpictures ? item.text : WebPictures.hold(item.text);
+  const [htmls, setHtmls] = useState<any>({ Default: text });
   const ref = useRef<HTMLDivElement | null>(null);
   const context = useContext(DataContext);
+  const win = useTableWindow();
 
   // Right-click menu for note
   const handleTextContextMenu = (event: React.MouseEvent<HTMLElement, MouseEvent>) => {
@@ -33,7 +40,7 @@ const NoteElement: React.FC<NoteElementProps> = ({ item }) => {
   // Load images from notes and replace with data URI
   const loadImages = async () => {
     const parser = new DOMParser();
-    const body = parser.parseFromString(`<div id='temp-div'>${item.text}</div>`, "application/xhtml+xml");
+    const body = parser.parseFromString(`<div id='temp-div'>${text}</div>`, "application/xhtml+xml");
     const images: NodeListOf<HTMLImageElement> = body.querySelectorAll("img");
 
     for (const img_ of images) {
@@ -59,10 +66,22 @@ const NoteElement: React.FC<NoteElementProps> = ({ item }) => {
 
   useEffect(() => {
     loadImages();
-  }, []);
+  }, [text]);
+
+  useEffect(() => ZoteroLinks.restore(ref.current), [htmls]);
+
+  const handleClick = (event: React.MouseEvent<HTMLElement, MouseEvent>) => {
+    const target = event.target as HTMLElement;
+    const link = target.closest?.('a[href^="zotero://"]');
+    if (!link && !target.closest?.(`.${WebPictures.held}`)) return;
+    event.preventDefault();
+    if (link) followlink(context?.chat, link.getAttribute("href") ?? "");
+    else setWebpictures(true);
+  };
 
   useEffect(() => {
-    const containers = document?.querySelectorAll(".note-container");
+    // Only its own: an image's menu is for the note it is in.
+    const containers = ref.current?.querySelectorAll(".note-container") ?? [];
 
     // Attach context menu event listener to images
     const attachListeners = () => {
@@ -77,7 +96,7 @@ const NoteElement: React.FC<NoteElementProps> = ({ item }) => {
     attachListeners(); // Attach initially
 
     // Use MutationObserver to track dynamic content changes
-    const observer = new window.MutationObserver(() => {
+    const observer = new win.MutationObserver(() => {
       attachListeners();
     });
 
@@ -94,7 +113,7 @@ const NoteElement: React.FC<NoteElementProps> = ({ item }) => {
         });
       });
     };
-  }, [htmls, handleImageContextMenu]);
+  }, [htmls, handleImageContextMenu, win]);
 
   return (
     <fieldset className="main-fieldset">
@@ -116,7 +135,8 @@ const NoteElement: React.FC<NoteElementProps> = ({ item }) => {
             <div
               className="note-container zcontent"
               data-legend={title}
-              dangerouslySetInnerHTML={{ __html: htmls[title] }}
+              onClick={handleClick}
+              dangerouslySetInnerHTML={{ __html: ZoteroLinks.carry(htmls[title]) }}
             ></div>
           </fieldset>
         ))}

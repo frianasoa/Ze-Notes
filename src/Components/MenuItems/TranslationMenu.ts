@@ -1,11 +1,12 @@
 import Actions from "../../Core/Actions";
 import MenuUtils from "./MenuUtils";
 import ZPrefs from "../../Core/ZPrefs";
+import Languages from "../../Core/Translation/Languages";
 import { FaGoogle, FaD } from "react-icons/fa6";
 
 type TranslationMenuTarget = {
   key: string; // submenu key and default target: "cell", "note", "quote", ...
-  label: string; // "Cell", "Note part", ... (becomes "<label> to <ISO>")
+  label: string; // "Cell", "Note part", ... (becomes "<label> to <language>")
   onClick?: zty.ContextMenuData["onClick"]; // defaults to Actions.translate
   data?: Record<string, any>; // extra entry data
   basedata?: boolean; // include {target, context}; default true
@@ -17,11 +18,17 @@ type TranslationMenuTarget = {
 const TranslationMenu = {
   insert(context: zty.MenuContext, event: React.MouseEvent<HTMLElement, MouseEvent>, targets: TranslationMenuTarget[]) {
     const langiso = String(ZPrefs.get("translation-language", "en"));
-    const deeplkey = ZPrefs.get("deepl-api-key", false);
+    const language = Languages.getlabel(langiso) || langiso.toUpperCase();
 
     const services = [
       { id: "Google", slug: "translatewithgoogle", label: "Google translate", icon: FaGoogle, enabled: true },
-      { id: "DeepL", slug: "translatewithdeepl", label: "DeepL translate", icon: FaD, enabled: !!deeplkey },
+      {
+        id: "DeepL",
+        slug: "translatewithdeepl",
+        label: "DeepL translate",
+        icon: FaD,
+        enabled: ZPrefs.haskey("deepl-api-key"),
+      },
     ];
 
     for (const service of services) {
@@ -37,7 +44,7 @@ const TranslationMenu = {
           icon: service.icon,
         },
         ...targets.map((t) => ({
-          label: t.label + " to " + langiso.toUpperCase(),
+          label: t.label + " to " + language,
           key: service.slug + "-" + t.key,
           keys: service.slug + "/submenu/" + t.key,
           icon: service.icon,

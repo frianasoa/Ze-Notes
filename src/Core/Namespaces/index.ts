@@ -54,7 +54,7 @@ const Namespaces = {
   tick,
 
   /** The prefixes on the notes and highlights of every library, and those ticked already. */
-  async found(): Promise<Array<{ name: string; columns: string[]; ticked: boolean }>> {
+  async found(): Promise<Array<{ name: string; columns: string[]; twice: string[][]; ticked: boolean }>> {
     const types = ["note", "annotation"].map((type) => Zotero.ItemTypes.getID(type));
     const tags: string[] = await (Zotero as any).DB.columnQueryAsync(
       "SELECT DISTINCT name FROM tags JOIN itemTags USING (tagID) JOIN items USING (itemID) " +
@@ -63,7 +63,9 @@ const Namespaces = {
     );
     const on = ticked();
     const list = prefixesIn(tags);
-    const unused = on.filter((name) => !list.some((p) => p.name === name)).map((name) => ({ name, columns: [] }));
+    const unused = on
+      .filter((name) => !list.some((p) => p.name === name))
+      .map((name) => ({ name, columns: [], twice: [] }));
     return [...list, ...unused].map((p) => ({ ...p, ticked: on.includes(p.name) }));
   },
 

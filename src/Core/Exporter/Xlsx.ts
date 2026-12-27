@@ -4,6 +4,10 @@ import { spans } from "../Namespaces/exports";
 import { isTitleRow, split } from "../Sections/exports";
 import { sheetNames } from "../Sections/plan";
 
+/** Excel says that a file is damaged when a cell has more signs than this. */
+const LONGEST = 32767;
+const CUT = "\n[Cut: Excel allows no more in a cell]";
+
 const Xlsx = {
   blockElements: HtmlElements.blockElements,
 
@@ -31,9 +35,10 @@ const Xlsx = {
     rows.forEach((row, rowIndex) => {
       const cells = Array.from((row as HTMLTableRowElement).cells);
       cells.forEach((cell, colIndex) => {
-        worksheet.getCell(rowIndex + 1, colIndex + 1).value = HtmlElements.isMarkedField(cell as HTMLElement)
+        const text = HtmlElements.isMarkedField(cell as HTMLElement)
           ? cell?.textContent?.trim() || ""
           : this.render(cell as HTMLTableCellElement);
+        worksheet.getCell(rowIndex + 1, colIndex + 1).value = this.fitting(text);
       });
       if (isTitleRow(row as HTMLTableRowElement)) {
         worksheet.getRow(rowIndex + 1).font = { bold: true };
@@ -45,6 +50,10 @@ const Xlsx = {
     for (const { start, columns } of spans(table)) {
       if (columns > 1) worksheet.mergeCells(1, start + 1, 1, start + columns);
     }
+  },
+
+  fitting(text: string): string {
+    return text.length > LONGEST ? text.slice(0, LONGEST - CUT.length) + CUT : text;
   },
 
   render(cell: HTMLElement): string {

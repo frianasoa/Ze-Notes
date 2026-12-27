@@ -1,5 +1,5 @@
 /**
- * The open PDF's characters, page by page, from Zotero's own reader — AI zone.
+ * The open PDF's characters, page by page, from Zotero's own reader.
  *
  * Zotero's fork of pdf.js gives each page's characters with their boxes in PDF user space
  * (`pdfDocument.getPageData({ pageIndex })`): the data its reader builds highlights from, so a

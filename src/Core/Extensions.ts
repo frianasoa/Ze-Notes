@@ -1,8 +1,7 @@
 /**
  * The AI-written features of Ze-Notes, started and stopped in one place.
  *
- * **AI zones.** Code written with an AI assistant lives in its own folders and uses the original
- * Ze-Notes code only by importing it; the original files are not edited for it:
+ * These features live in their own folders:
  *
  * - `src/Core/Extensions.ts` (this file)
  * - `src/Core/Bridge/` — the HTTP bridge for pages such as Clew
@@ -14,19 +13,21 @@
  * - `app/chrome/content/xhtml/preferences/parts/mcp.*` — the MCP server's part of the settings
  * - `app/chrome/content/xhtml/preferences/parts/namespaces.*` — the namespaces' part of the settings
  *
- * The original code reaches them through this file alone, at three touch points:
- * `src/Core/index.ts` (it lists `Extensions`), `src/index.ts` (`Extensions.init()`), and
- * `app/chrome/core/appbase.js` (`Extensions.stop()`). `Core.Bridge` stays listed too, because the
- * settings page reads it; `Extensions.Mcp` is read there too. `npm run check:zones` lists every
- * changed file outside the zones. The table and the exporters also import `Namespaces` themselves.
+ * They are started by `src/index.ts` (`Extensions.init()`) and stopped by `app/chrome/core/appbase.js`
+ * (`Extensions.stop()`). `Core.Bridge` is listed in `src/Core/index.ts` too, because the settings page
+ * reads it; `Extensions.Mcp` is read there too.
  */
 import Bridge from "./Bridge";
+import Corrections from "./Corrections";
+import CorrectionsWindow from "./Corrections/window";
 import Duplicates from "./Duplicates";
 import Mcp from "./Mcp";
 import Namespaces from "./Namespaces";
 import Reading from "./Reading";
 
 const Extensions = {
+  Corrections,
+  CorrectionsWindow,
   Mcp,
   Namespaces,
 
@@ -36,8 +37,14 @@ const Extensions = {
     Mcp.init();
   },
 
+  /** For a main window opened later. */
+  addMenus(): void {
+    Reading.addMenus();
+  },
+
   async stop(): Promise<void> {
     Duplicates.close();
+    CorrectionsWindow.close();
     // Each on its own: one failing to stop must not keep the other running.
     await Promise.allSettled([Bridge.stop(), Reading.stop(), Mcp.stop()]);
   },

@@ -1,14 +1,13 @@
 <html:div class="setting-part" xmlns:html="http://www.w3.org/1999/xhtml" >
 <div id="table-display-settings" xmlns="http://www.w3.org/1999/xhtml">
 <style>
-  #table-display-settings td:first-child { width: 14em; padding-right: 1em; }
   #table-display-settings .td-info { opacity: 0.6; cursor: help; }
   #table-display-settings input { min-width: 0; }
   #table-display-settings input[type="checkbox"] { width: auto; }
-  #table-display-settings select { min-width: 12em; width: auto; }
+  #table-display-settings select { min-width: 20em; width: auto; }
   #table-display-settings summary { cursor: pointer; padding: 0.5em 0; }
 </style>
-<table class="zn-settings1">
+<table class="zn-settings1 zn-fields">
   <tr>
     <td>
       <label for="display"
@@ -26,6 +25,19 @@
     </td>
   </tr>
   <tr>
+    <td>
+      <label for="column-names"
+             title="How the columns of Zotero's own fields are called. Readable: &quot;Book title&quot;, &quot;Type&quot;, &quot;No notes&quot;. As stored: &quot;bookTitle&quot;, &quot;itemtype&quot;, &quot;NoTags&quot;. On screen and in Word: the other exported files, and those of &quot;One Word file per paper&quot;, keep the names as stored, for the programs that read them. The columns of your tags always keep their names.">Column names <span class="td-info">ⓘ</span></label>
+    </td>
+    <td>
+      <select class="zenotes-values" id="column-names" data-key="column-names">
+        <option value="screen">Readable, on screen and in Word</option>
+        <option value="exports">Readable, in all exports</option>
+        <option value="internal">As stored</option>
+      </select>
+    </td>
+  </tr>
+  <tr>
     <td>Highlight opacity</td>
     <td>
       <input onchange="Zotero.AppBase.Engine.Components.emitter.emit('opacityChanged', this.value);" class="zenotes-values" data-key="quote-bg-opacity" type="range" min="0" max="255" step="1" />
@@ -37,10 +49,34 @@
       <input class="zenotes-values" id="notes-bg-color" data-key="notes-bg-color" type="color" />
     </td>
   </tr>
+  <tr>
+    <td>
+      <label for="web-pictures"
+             title="Some notes have pictures that are on a website, not in Zotero. To show one, the table asks that website for it, which can tell the website that you opened the table. Show when clicked: a link takes the picture's place until you click it, and in the exported files.">Pictures from the web <span class="td-info">ⓘ</span></label>
+    </td>
+    <td>
+      <select class="zenotes-values" id="web-pictures" data-key="web-pictures">
+        <option value="show">Show</option>
+        <option value="click">Show when clicked</option>
+      </select>
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <label for="note-links"
+             title="Some links in notes lead to a highlight, a note or a paper: the sources of an answer saved as a note, for example. Show in the table: a click goes to it in the table. Open in Zotero: a click opens the PDF at the highlight, or selects the note or the paper. What the table does not show always opens in Zotero.">Links in notes <span class="td-info">ⓘ</span></label>
+    </td>
+    <td>
+      <select class="zenotes-values" id="note-links" data-key="note-links">
+        <option value="table">Show in the table</option>
+        <option value="zotero">Open in Zotero</option>
+      </select>
+    </td>
+  </tr>
 </table>
 <details id="table-display-advanced">
 <summary>Advanced</summary>
-<table class="zn-settings1">
+<table class="zn-settings1 zn-fields">
   <tr>
     <td><label for="main-comment-label">Main comment label</label></td>
     <td>

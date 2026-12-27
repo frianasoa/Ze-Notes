@@ -6,7 +6,7 @@
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
     <link rel="stylesheet" href="./notes.css" />
     
-    <title>Zotahiry - Notes</title>
+    <title>Ze Notes</title>
     <style type="text/css">
         body {
             font-family: Arial, sans-serif;
@@ -22,6 +22,18 @@
             text-align: center;
         }
         
+        /* The bar leaves its words out by this width; its menu, and the tabs' line, are over the table */
+        header {
+            container-type: inline-size;
+            background-color: inherit;
+            position: relative;
+            z-index: 10;
+        }
+
+        #page-title {
+            display: inline-block;
+        }
+
         footer {
           height: 2em;
           display: flex;
@@ -48,11 +60,13 @@
 			var Engine;
 			const iframe = window.frameElement;
 			iframe.contentWindow.addEventListener("load", (event) => {
+        // Kept here: the event has no currentTarget any more once something was waited for.
+        const page = event.currentTarget;
         Engine = window.parent.Zotero.AppBase.Engine;
 				pageinfo = JSON.parse(iframe.dataset.info);
         Engine.Core.Data.items(pageinfo).then(data=>{
-          event.currentTarget.document.title = window.parent.Zotero.AppBase.Config.name;
-          Engine.Components.Notes.show(event.currentTarget, data, Engine.Core.Data.collectionID, pageinfo.title, pageinfo.libraryID);
+          page.document.title = window.parent.Zotero.AppBase.Config.name;
+          Engine.Components.Notes.show(page, data, Engine.Core.Data.idOf(pageinfo), pageinfo.title, pageinfo.libraryID);
           document.getElementById("page-title").innerText=pageinfo.title;
 				});
         Engine.Components.FindBar.init(event.currentTarget, document.getElementById("zn-search-bar")); 
@@ -61,7 +75,7 @@
 </head>
 <body>
   <header>
-		<h2 id='page-title'>Zotahiry notes</h2>
+		<span id='table-bar'></span><h2 id='page-title'>Ze Notes</h2><span id='paper-count'></span>
   </header>
   <main>
 		<div id="main-contents" ></div>

@@ -87,9 +87,15 @@ fieldset[data-legend=""] {
 }
 
 @media (prefers-color-scheme: dark) {
-  .tr td, .tr th {
+  .tr td, .tr th:not([data-colour]) {
     background-color :#121212!important;
+  }
+  .tr td, .tr th:not([data-textcolour]) {
     color: white!important;
+  }
+  /* A title on a light colour that was chosen (titleColours in Table.tsx) */
+  .tr th[data-textcolour="dark"] {
+    color: #1a1a1a!important;
   }
   .tr td {
     color: red;

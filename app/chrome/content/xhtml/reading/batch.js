@@ -1,4 +1,4 @@
-// The reading pass for many papers — AI zone (see src/Core/Reading/batch.ts).
+// The reading pass for many papers (see src/Core/Reading/batch.ts).
 //
 // It holds no logic of its own: the controller lists the papers, runs them one by one and opens a
 // paper for review. This draws the list, ticks, progress and outcome. Every piece of text from
@@ -44,17 +44,17 @@
     {
       box: $("claude-box"),
       thinking: $("thinking"),
-      hint: $("claude-hint"),
-      hintToggle: $("claude-hint-toggle"),
       batchInput: $("batch-api"),
-      batchLabel: $("batch-api-label"),
       batchBox: $("batch-box"),
       batchName: $("batch-api-name"),
-      hintBox: $("ai-hint-box"),
+      batchTime: $("batch-api-time"),
+      batchInfo: $("batch-info"),
       batchSend: $("batch-send"),
     },
     io.defaults,
   );
+  window.ZeReading.mountHints();
+  const { when } = window.ZeReading;
 
   function el(tag, props, children) {
     const node = document.createElement(tag);
@@ -86,6 +86,15 @@
 
   /** The AIs offered, as the controller gave them, to put a saved set's AI back. */
   let usableAis = [];
+  const aiChosen = window.ZeReading.mountAiChosen(io, $("ai-gone"));
+  /** Shows the AI chosen; when it is not offered none is selected, and Read waits for a choice. */
+  function showAi() {
+    const missing = aiChosen.missing(usableAis);
+    if (provider) provider.setValue(missing ? "" : aiChosen.id());
+    claude.show(isClaude(), batchApiName(), batchHours());
+    updateSettingsLine();
+    updateButtons();
+  }
   function loadProviders() {
     if (running) return Promise.resolve();
     return io
@@ -100,14 +109,15 @@
           : radios(
               "provider",
               usable.map((p) => ({ value: p.id, label: p.label, detail: p.detail })),
-              provider ? provider.value() : io.defaults.provider,
+              aiChosen.id(),
             );
         $("provider").replaceChildren(...(provider ? [provider.box] : []));
-        claude.show(isClaude(), batchApiName());
-        updateSettingsLine();
+        // Never chosen before: the first of the list.
+        if (provider && !aiChosen.id()) aiChosen.set(provider.value());
+        showAi();
         $("not-usable").hidden = none || notUsable.length === 0;
-        $("not-usable-list").textContent = `Not set up: ${notUsable.map((n) => `${n.label} (${n.why})`).join(", ")}. `;
-        updateButtons();
+        $("not-usable-list").textContent = `Not set up: ${notUsable.map((n) => n.label).join(", ")} `;
+        $("not-usable-list").title = notUsable.map((n) => `${n.label}: ${n.why}`).join("\n");
         restoreLastUsed();
       })
       .catch((e) => {
@@ -129,13 +139,14 @@
   const say = (text) => {
     $("status").textContent = text;
   };
-  /** Each batch API's name, by the AI's id (src/Core/Reading/batchapi.ts). */
-  const BATCH_APIS = { claude: "Claude's Batch API", openai: "OpenAI's Batch API", gemini: "Gemini's Batch Mode" };
+  const { BATCH_APIS } = window.ZeReading;
   /** The batch API of the AI chosen, by name, or "" when it has none. */
   function batchApiName() {
     const ai = usableAis.find((u) => provider && u.id === provider.value());
     return ai && ai.batch ? BATCH_APIS[ai.id] || `${ai.label}'s batch API` : "";
   }
+  /** The hours its batches may take, or 0 when it has no batch API. */
+  const batchHours = () => (batchApiName() ? io.batchHours[provider.value()] : 0);
   /** Whether the AI chosen is Claude, for which alone thinking is offered. */
   function isClaude() {
     const ai = usableAis.find((u) => provider && u.id === provider.value());
@@ -159,18 +170,16 @@
       };
     },
     set(settings) {
-      window.ZeReading.applySettings(settings, {
+      const note = window.ZeReading.applySettings(settings, {
         columns,
         instructionInput: $("instruction"),
         comment: commentInputs,
-        provider,
+        aiChosen,
         usable: usableAis,
-        say,
         claude,
       });
-      claude.show(isClaude(), batchApiName());
-      updateSettingsLine();
-      updateButtons();
+      showAi();
+      return note;
     },
   };
   const presets = window.ZeReading.mountPresets(io, { list: $("presets"), saveButton: $("save-preset"), form, say });
@@ -201,10 +210,10 @@
   function updateSettingsLine() {
     const f = form.get();
     $("settings-summary").textContent = window.ZeReading.settingsLine({
-      aiLabel: f.ai,
+      aiLabel: f.ai || ($("ai-gone").hidden ? "" : "no AI chosen"),
       columns: f.columns.join(", "),
       comment: f.comment,
-      extras: window.ZeReading.claudeExtras(isClaude(), claude, Boolean(batchApiName())),
+      extras: window.ZeReading.claudeExtras(isClaude(), claude, batchHours()),
     });
   }
   columns.onChange(updateSettingsLine);
@@ -213,8 +222,8 @@
     $(id).addEventListener("change", updateSettingsLine);
   }
   $("provider").addEventListener("change", () => {
-    claude.show(isClaude(), batchApiName());
-    updateButtons();
+    aiChosen.set(provider.value());
+    showAi();
   });
   claude.onChange(() => {
     updateSettingsLine();
@@ -238,13 +247,11 @@
     let low = 0;
     let high = 0;
     let pages = 0;
-    let words = 0;
     let unknown = 0;
     for (const r of list) {
       const p = r.paper;
       if (p.pages > 0) pages += p.pages;
       if (p.words > 0) {
-        words += p.words;
         low += p.words * 1.3;
         high += p.words * 1.6;
       } else if (p.pages > 0) {
@@ -255,12 +262,12 @@
       }
     }
     const k = (n) => `${Math.max(1, Math.round(n / 1000))}k`;
+    const tokens = k(low) === k(high) ? k(low) : `${k(low)} to ${k(high)}`;
     $("estimate").textContent =
-      `${pages} page${pages === 1 ? "" : "s"}` +
-      (words ? `, ${k(words)} words` : "") +
-      (unknown ? ` (+${unknown} paper${unknown === 1 ? "" : "s"} of unknown length)` : "") +
-      (high ? `, roughly ${k(low)} to ${k(high)} tokens of text sent` : "") +
-      (batchMode() ? ", at half price as a batch" : "");
+      `${pages} page${pages === 1 ? "" : "s"}` + (high ? `, about ${tokens} tokens` : "") + (batchMode() ? ", half price" : "");
+    $("estimate").title =
+      "An estimate of the text sent." +
+      (unknown ? ` Not counted: ${unknown} paper${unknown === 1 ? "" : "s"} of unknown length.` : "");
   }
 
   /** The ticks, kept for this collection a moment after the last change. */
@@ -273,12 +280,22 @@
     }, 300);
   }
 
+  $("half-price").addEventListener("change", () => {
+    claude.setBatch($("half-price").checked);
+    updateSettingsLine();
+    updateButtons();
+  });
+
   function updateButtons() {
     const n = ticked().length;
+    $("half-price-label").hidden = running || !batchApiName();
+    $("half-price").checked = batchMode();
+    $("half-price-time").textContent = `Half price, within ${batchHours()} hours`;
+    $("half-price-info").title = `${batchApiName()}.\n${$("batch-info").title}`;
     showEstimate(ticked());
-    $("run").disabled = running || n === 0 || !provider;
+    $("run").disabled = running || n === 0 || !provider || !provider.value();
     $("run").textContent = batchMode()
-      ? `Send ${n} paper${n === 1 ? "" : "s"} through ${batchApiName()}`
+      ? `Send ${n} paper${n === 1 ? "" : "s"}`
       : n === 1
         ? "Read 1 paper"
         : `Read ${n} papers`;
@@ -301,10 +318,10 @@
       return;
     }
     const { date, found, saved, ai, passes } = paper.last;
-    const more = passes > 1 ? ` (latest of ${passes} passes)` : "";
+    const more = passes > 1 ? ` (${passes} passes)` : "";
     r.lastCell.append(
       el("span", { textContent: `${found} found, ${saved} saved${more}` }),
-      el("span", { className: "title", textContent: `${new Date(date).toLocaleString()} · ${ai}` }),
+      el("span", { className: "title", textContent: `${when(date)} · ${ai}` }),
     );
     r.review.hidden = found === 0;
   }
@@ -475,24 +492,22 @@
       );
       if (sending) {
         const n = job ? job.papers.length : 0;
-        const how = job && job.mode === "paper" ? ", one batch per paper" : "";
         $("status").textContent = job
-          ? `Sent ${n} paper${n === 1 ? "" : "s"} through ${BATCH_APIS[job.provider] || "the batch API"} (${job.ai || job.model})${how}${failed ? `; ${failed} could not be sent` : ""}.` +
-            (stopAsked ? " Stopped as asked: the rest were not sent." : "") +
-            " The answers usually come within an hour, at most within 24 hours. They are read when this window, " +
-            "or any Reading pass window for papers, is open; you can close it meanwhile."
+          ? `Sent ${n} paper${n === 1 ? "" : "s"}${failed ? `, ${failed} could not be sent` : ""}.` +
+            (stopAsked ? " Stopped: the rest were not sent." : "") +
+            ` The answers come within ${io.batchHours[job.provider]} hours. You can close this window: open it again within 4 weeks to receive them.`
           : stopAsked
-            ? "Stopped as asked: nothing was sent."
-            : "Nothing was sent: none of the ticked papers had text to read.";
+            ? "Stopped: nothing was sent."
+            : "Nothing was sent: no text to read in the ticked papers.";
         loadJobs();
       } else {
-        const stopped = stopAsked ? " Stopped as asked." : "";
+        const stopped = stopAsked ? " Stopped." : "";
         $("status").textContent =
-          `Read ${done} paper${done === 1 ? "" : "s"}${failed ? `, ${failed} could not be read` : ""}.${stopped} ` +
-          "Press Review on a paper to look over its proposals and save them.";
+          `Read ${done} paper${done === 1 ? "" : "s"}${failed ? `, ${failed} could not be read` : ""}.${stopped}`;
       }
     } catch (e) {
-      $("status").textContent = `The reading pass stopped: ${e && e.message ? e.message : e}`;
+      const kept = done ? ` The papers already ${sending ? "sent stay sent" : "read are kept"}.` : "";
+      $("status").textContent = `The reading pass stopped: ${e && e.message ? e.message : e}${kept}`;
     } finally {
       history.reload();
       running = false;
@@ -500,6 +515,8 @@
       $("stop").hidden = true;
       for (const r of rows.values()) r.tr.classList.remove("working");
       updateButtons();
+      // Not looked at while reading: the AI may be gone since.
+      loadProviders();
     }
   });
 
@@ -525,19 +542,22 @@
     const papers = `${job.papers.length} paper${job.papers.length === 1 ? "" : "s"}`;
     const how = job.mode === "paper" ? "one batch per paper" : "one batch for all";
     const c = job.choice || {};
+    // Tried again only when the person presses "Check now".
+    const waiting = io.notRead(job).map((p) => `${p.label}: ${p.why}`);
     const thinking = c.thinking && c.thinking !== "default" ? ` · thinking: ${c.thinking}` : "";
     return {
-      title: `${job.title} · ${papers}, ${how} · sent ${new Date(job.created).toLocaleString()}`,
+      title: `${job.title} · ${papers}, ${how} · sent ${when(job.created)}`,
       settings:
         `${job.ai || `Claude (${job.model})`}${thinking} · ${(c.columns || []).join(", ")}` +
         (c.comment ? ` · ${window.ZeReading.settingsLine({ aiLabel: "", columns: "", comment: c.comment })}` : ""),
       instruction: c.instruction || "",
       state:
-        `${status}: ${answered} of ${total} part${total === 1 ? "" : "s"} done` +
+        `${status}: ${answered} of ${total} part${total === 1 ? "" : "s"}` +
         (sum("errored") ? `, ${sum("errored")} failed` : "") +
         (sum("expired") ? `, ${sum("expired")} expired` : "") +
         (sum("canceled") ? `, ${sum("canceled")} canceled` : "") +
-        (read ? ` · ${read} of ${job.papers.length} paper${job.papers.length === 1 ? "" : "s"} read` : ""),
+        (read ? ` · ${read} of ${job.papers.length} paper${job.papers.length === 1 ? "" : "s"} read` : "") +
+        (waiting.length ? ` · Not read yet: ${waiting.join(" ")}` : ""),
     };
   }
 
@@ -546,32 +566,49 @@
     if (!item) {
       const title = el("span");
       const state = el("span", { className: "job-state muted" });
-      const check = el("button", { type: "button", textContent: "Check now" });
+      const check = el("button", {
+        type: "button",
+        textContent: "Check now",
+        title: "Looks whether it is answered, and tries again what could not be read.",
+      });
       const cancel = el("button", {
         type: "button",
         textContent: "Cancel",
-        title: "Stops the parts not answered yet (not billed). Those already answered are billed, and read here as usual.",
+        title: "What is answered already is billed, and read as usual.",
       });
       const discard = el("button", {
         type: "button",
         className: "link",
         textContent: "Forget",
-        title: "Cancels the batch if it is still running and forgets it here, without reading its answers. Parts already answered are billed all the same.",
+        title: "Cancels it, and does not read its answers. What is answered already is billed.",
       });
-      check.addEventListener("click", () => checkJob(job.id));
+      check.addEventListener("click", () => checkAgain(job.id));
       cancel.addEventListener("click", async () => {
-        if (!window.confirm("Cancel the parts not answered yet? Those already answered are billed and will still be read.")) return;
+        if (!window.confirm("Cancel what is not answered yet? What is answered already is billed, and read as usual.")) return;
         try {
           const updated = await io.cancelJob(job.id);
           if (updated) drawJob(updated);
         } catch (e) {
+          // Others of its batches may have been canceled.
+          await loadJobs();
           $("status").textContent = `Not canceled: ${e && e.message ? e.message : e}`;
         }
       });
       discard.addEventListener("click", async () => {
-        if (!window.confirm("Forget this batch without reading its answers? Parts already answered are billed all the same.")) return;
+        if (!window.confirm("Forget this batch without reading its answers? What is answered already is billed.")) return;
         try {
-          await io.discardJob(job.id);
+          const why = await io.discardJob(job.id);
+          if (why) {
+            const risk =
+              "It may go on and be billed, and its answers will not be read here.";
+            const choice = "Forget it all the same?";
+            if (!window.confirm(`${why}\n\n${risk}\n\n${choice}`)) {
+              await loadJobs();
+              $("status").textContent = `Not forgotten. ${why}`;
+              return;
+            }
+            await io.discardJob(job.id, true);
+          }
           dropJob(job.id);
         } catch (e) {
           $("status").textContent = `Not forgotten: ${e && e.message ? e.message : e}`;
@@ -584,7 +621,7 @@
     }
     const d = describe(job);
     item.title.textContent = d.title;
-    item.settings.textContent = `Settings kept with it: ${d.settings}`;
+    item.settings.textContent = d.settings;
     item.settings.title = `What to look for: ${d.instruction}`;
     item.state.textContent = d.state;
     item.cancel.hidden = !Object.values(job.batches || {}).some((b) => b.status === "in_progress");
@@ -598,12 +635,28 @@
     $("jobs-box").hidden = jobItems.size === 0;
   }
 
-  /** Asks the provider how far a sending's batches have got; once ended, its answers are read and kept as passes. */
-  async function checkJob(id) {
-    if (running) return;
+  /** "Check now": the papers that could not be read are tried again; failing that, the person may do without the rest. */
+  async function checkAgain(id) {
+    const job = await checkJob(id, "again");
+    const partly = job ? io.notRead(job).filter((p) => p.partly) : [];
+    if (partly.length === 0) return;
+    const papers = partly.map((p) => `${p.label}: ${p.why}`).join("\n");
+    const choice =
+      "Read what was answered, and leave out the rest for good? Cancel keeps it in this list, to try again later.";
+    if (window.confirm(`${papers}\n\n${choice}`)) await checkJob(id, "without");
+  }
+
+  /**
+   * Asks the provider how far a sending's batches have got; once ended, its answers are read and kept as passes.
+   * `again`: see `checkJob` in src/Core/Reading/batch.ts. Gives the sending when papers are still waiting.
+   */
+  async function checkJob(id, again) {
+    if (running) return null;
     const item = jobItems.get(id);
     if (item) item.state.textContent = "Asking how far it has got…";
     let reading = false;
+    let read = 0;
+    let failure = "";
     try {
       const job = await io.checkJob(id, {
         onProgress(itemID, message) {
@@ -617,13 +670,19 @@
           for (const other of rows.values()) other.tr.classList.toggle("working", other === r);
           if (item) item.state.textContent = `Reading the answers: ${r ? r.paper.label : `item ${itemID}`}: ${message}`;
         },
-        onPaper: showOutcome,
-      });
+        onPaper(itemID, outcome) {
+          if (outcome.ok) read += 1;
+          else failure = outcome.message;
+          showOutcome(itemID, outcome);
+        },
+      }, again);
       if (job) drawJob(job);
       else {
         dropJob(id);
-        if (reading) $("status").textContent = "A batch's answers were read. Press Review on a paper to look over its proposals and save them.";
+        if (read) $("status").textContent = "The answers of a batch were read.";
+        else if (failure) $("status").textContent = `A batch has ended without answers: ${failure}`;
       }
+      return job;
     } catch (e) {
       if (item) item.state.textContent = `Could not be checked: ${e && e.message ? e.message : e}`;
     } finally {
@@ -633,6 +692,7 @@
         updateButtons();
       }
     }
+    return null;
   }
 
   async function loadJobs() {

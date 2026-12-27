@@ -36,10 +36,13 @@ const DataSettings = {
     );
 
     const checkall = {
-      label: "Check all",
+      label: "All the parts below",
+      info:
+        "Ticks or unticks all the lines below. Each one is a name you wrote between [[ ]] in a note or a comment, " +
+        'such as [[Summary]]. What you wrote without a name is called "Main comment", unless you changed it in the settings.',
+      style: { fontWeight: "bolder" },
       slug: "--check-all--",
       className: "data-checkbox",
-      style: { color: "red", fontWeight: "bolder" },
       options: ["true", "false"],
       default: "true",
       icon: FaCheckDouble,
@@ -61,9 +64,9 @@ const DataSettings = {
 
     const quote = {
       label: "Quotes",
+      info: "The words you highlighted in the PDF.",
       slug: "quote",
       className: "data-checkbox",
-      style: { color: "red", fontWeight: "bolder" },
       options: ["true", "false"],
       default: "true",
       icon: FaQuoteLeft,
@@ -71,20 +74,20 @@ const DataSettings = {
 
     const citation = {
       label: "Sources",
+      info: "After each quote and picture, such as (Rakoto 2021, p. 17).",
       slug: "source",
       options: ["true", "false"],
       className: "data-checkbox",
-      style: { color: "red", fontWeight: "bolder" },
       default: "true",
       icon: FaBook,
     };
 
     const author = {
-      label: "Author",
+      label: "Author and year in the sources",
+      info: "Without them, a source is only the page: (p. 17).",
       slug: "author",
       options: ["true", "false"],
       className: "data-checkbox",
-      style: { color: "red", fontWeight: "bolder" },
       default: "true",
       icon: FaUserPen,
     };
@@ -100,12 +103,12 @@ const DataSettings = {
       }, {});
 
     return {
-      Default: {
+      "Quotes and pictures": {
         displayquote: quote,
         displaycitation: citation,
         displayauthor: author,
       },
-      "Tags and parts": { checkall: checkall, ...datasettings___ },
+      "Notes and comments": { checkall: checkall, ...datasettings___ },
     };
   },
 };

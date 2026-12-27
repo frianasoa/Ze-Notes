@@ -2,6 +2,11 @@ import React, { useState, useEffect } from "react";
 import Prefs from "../../Core/Prefs";
 import ZPrefs from "../../Core/ZPrefs";
 import FileExporter from "../../Core/Exporter/FileExporter";
+import InfoMark from "./InfoMark";
+
+const HELP =
+  "The Zotero user name of your co-researcher: Ze Notes looks for it when they download. " +
+  "You can type their e-mail address instead; they then type it too.";
 
 interface DropboxUploadDialogProps {
   collectionid: string;
@@ -39,10 +44,10 @@ const DropboxUploadDialog: React.FC<DropboxUploadDialogProps> = ({ collectionid,
   };
 
   useEffect(() => {
-    const { time, count, size } = FileExporter.processingtime(
-      Zotero.Collections.get(Number(collectionid)),
-      exportSpeedMBps,
-    );
+    const collection = Zotero.Collections.get(Number(collectionid));
+    // Erased while the dialog is open: uploading tells it
+    if (!collection) return;
+    const { time, count, size } = FileExporter.processingtime(collection, exportSpeedMBps);
     setProcessingTime(time);
     setProcessingCount(count);
     setProcessingSize(size);
@@ -61,17 +66,23 @@ const DropboxUploadDialog: React.FC<DropboxUploadDialogProps> = ({ collectionid,
     <table>
       <tbody>
         <tr>
-          <td>Email</td>
+          <td>Collection</td>
+          <td>{Zotero.Collections.get(Number(collectionid))?.name}</td>
+        </tr>
+        <tr>
+          <td>
+            Send to <InfoMark text={HELP} />
+          </td>
           <td>
             <input
-              type="email"
+              type="text"
               value={email}
               style={{ width: "20em" }}
               onInput={async (e) => {
                 setEmail((e.target as HTMLInputElement).value);
                 await ZPrefs.setb("dropbox-last-target", (e.target as HTMLInputElement).value);
               }}
-              placeholder="Enter email"
+              placeholder="Zotero user name, or e-mail"
             />
           </td>
         </tr>
@@ -100,15 +111,15 @@ const DropboxUploadDialog: React.FC<DropboxUploadDialogProps> = ({ collectionid,
         </tr>
         <tr>
           <td></td>
-          <td>Number of attachments: {processingCount}</td>
+          <td>Attachments: {processingCount}</td>
         </tr>
         <tr>
           <td></td>
-          <td>Total size: {Math.round(processingSize)} Mb</td>
+          <td>Size: {Math.round(processingSize)} MB</td>
         </tr>
         <tr>
           <td></td>
-          <td>Total processing time {formatTime(processingTime)}</td>
+          <td>Time: {formatTime(processingTime)}</td>
         </tr>
         <tr>
           <td colSpan={2}>

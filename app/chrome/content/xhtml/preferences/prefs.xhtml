@@ -1,18 +1,15 @@
 <vbox onload="ZeNotes_Preferences.init()" id="zenotes-preferences">
-  <groupbox include="parts/translation.xhtml" label="Translation"></groupbox>
-  <groupbox include="parts/dropbox.xhtml" label="Dropbox"></groupbox>
-	<groupbox include="parts/tesseract.xhtml" label="Tesseract"></groupbox>
-	<groupbox include="parts/openai.xhtml" label="OpenAI"></groupbox>
-	<groupbox include="parts/gemini.xhtml" label="Gemini"></groupbox>
-	<groupbox include="parts/deepseek.xhtml" label="DeepSeek"></groupbox>
-	<groupbox include="parts/claude.xhtml" label="Claude"></groupbox>
-	<groupbox include="parts/custom-ai.xhtml" label="Custom AI"></groupbox>
-	<groupbox include="parts/bridge.xhtml" label="Browser bridge"></groupbox>
-	<groupbox include="parts/mcp.xhtml" label="AI programs (MCP)"></groupbox>
 	<groupbox include="parts/table-display.xhtml" label="Table display" tooltip="html-tooltip"></groupbox>
 	<groupbox include="parts/namespaces.xhtml" label="Namespaces"></groupbox>
 	<groupbox include="parts/subcollections.xhtml" label="Subcollections" tooltip="html-tooltip"></groupbox>
 	<groupbox include="parts/contextmenu-display.xhtml" label="Context menu display"></groupbox>
+  <groupbox include="parts/translation.xhtml" label="Translation"></groupbox>
+	<groupbox include="parts/tesseract.xhtml" label="Tesseract"></groupbox>
+	<groupbox id="settings-my-ais" include="parts/my-ais.xhtml" label="My AIs" tooltip="html-tooltip"></groupbox>
+	<groupbox include="parts/keys.xhtml" label="API keys" tooltip="html-tooltip"></groupbox>
+	<groupbox include="parts/mcp.xhtml" label="AI programs (MCP)"></groupbox>
+	<groupbox include="parts/bridge.xhtml" label="Browser bridge" tooltip="html-tooltip"></groupbox>
+  <groupbox include="parts/dropbox.xhtml" label="Dropbox" tooltip="html-tooltip"></groupbox>
 </vbox>
 <vbox id="loading-container" align="center" pack="center">
   <image src="chrome://zenotes/content/icons/loading01.gif" style="width:25px" alt="Loading..." />

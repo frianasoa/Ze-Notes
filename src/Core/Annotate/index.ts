@@ -1,5 +1,5 @@
 /**
- * Making PDF highlights from JSON — AI zone (see `src/Core/Extensions.ts`).
+ * Making PDF highlights from JSON (see `src/Core/Extensions.ts`).
  *
  * Shared by the two features that make highlights: the bridge route
  * `POST /zotero/v1/annotations` (a page such as Clew sends the JSON) and the reading pass

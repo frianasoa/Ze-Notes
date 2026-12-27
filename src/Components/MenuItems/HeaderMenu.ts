@@ -1,4 +1,5 @@
 import Actions from "../../Core/Actions";
+import Shortcut from "../../Core/Shortcut";
 import Icons from "./Icons";
 import {
   FaArrowsRotate,
@@ -26,14 +27,14 @@ const Header = {
           onClick: Actions.filterdata,
         },
         datawithtags: {
-          label: "Show tagged only",
+          label: "With notes or highlights",
           icon: FaHashtag,
           data: { filter: "withtags" },
           onClick: Actions.filterdata,
         },
         datawithouttags: {
           icon: FaBan,
-          label: "Show untagged only",
+          label: "Without notes or highlights",
           data: { filter: "withouttags" },
           onClick: Actions.filterdata,
         },
@@ -68,6 +69,7 @@ const Header = {
     columnsort: {},
 
     duplicates: {},
+    askai: {},
 
     sep1: { label: "---" },
 
@@ -84,7 +86,11 @@ const Header = {
     dropboxupload: {},
     dropboxdownload: {},
     sep2: { label: "---" },
-    findinpage: { label: "Find in page [CTRL+F]", icon: FaMagnifyingGlass, onClick: Actions.opentextfinder },
+    findinpage: {
+      label: `Find in page [${Shortcut.key().toUpperCase()}+F]`,
+      icon: FaMagnifyingGlass,
+      onClick: Actions.opentextfinder,
+    },
     reloadpage: { label: "Reload page", icon: FaArrowsRotate, onClick: Actions.reload },
     settings: { label: "Open settings", icon: Icons.data["settings"], onClick: Actions.opensettings },
   },

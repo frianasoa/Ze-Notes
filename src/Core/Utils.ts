@@ -1,6 +1,9 @@
 import ZPrefs from "./ZPrefs";
 import sanitizeHtml from "sanitize-html";
 
+/** The table's page is XHTML, which refuses these: controls, halves of a sign of two parts, U+FFFE and U+FFFF. */
+const NOT_XML = /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/gu;
+
 const Utils = {
   splitregex: /(?:<b>)?\[\[([^\[]+?)\]\](?:<\/b>)?\s*([\s\S]*?)(?=(?:<b>)?\[\[|$)/g,
   toxhtml(html: string) {
@@ -8,11 +11,17 @@ const Utils = {
       allowedTags: sanitizeHtml.defaults.allowedTags.concat(["img", "br"]),
       allowedAttributes: {
         img: ["src", "srcset", "alt", "title", "width", "height", "loading", "data-attachment-key"],
+        a: ["href"],
       },
       allowedSchemes: ["data", "http", "https"],
+      // Of the links, only those that lead into Zotero keep their address
+      allowedSchemesByTag: { a: ["zotero"] },
+      transformTags: {
+        a: (tagName, { href }) => ({ tagName, attribs: href?.startsWith("zotero://") ? { href } : {} }) as any,
+      },
       disallowedTagsMode: "recursiveEscape",
     });
-    return clean;
+    return clean.replace(NOT_XML, "");
   },
 
   // Newer Zotero removed getSelectedCollection() in favour of getSelectedCollections()
@@ -165,6 +174,7 @@ const Utils = {
 
   removeHiddenText(input: string) {
     return input
+      .replace(/<p[^>]*>\s*(<<|&lt;&lt;)(?:(?!<\/p>|>>|&gt;&gt;).)*(>>|&gt;&gt;)\s*<\/p>\s*/g, "") // Removes a <p> with only <<>>
       .replace(/<<[^>]*>>\s*<br\s*\/?>?/g, "") // Removes unescaped <<>> and any <br>/<br/> following it
       .replace(/&lt;&lt;.*?&gt;&gt;\s*<br\s*\/?>?/g, "") // Removes escaped <<>> and any <br>/<br/> following it
       .replace(/<<[^>]*>>/g, "") // Removes any standalone unescaped <<>> (without <br>)

@@ -3,15 +3,15 @@
     "zenotes@alefa.net": {
       "updates": [
         {
-          "version": "1.2.4",
-          "update_link": "https://github.com/frianasoa/Ze-Notes/releases/download/v1.2.4/zenotes-v1.2.4.xpi",
+          "version": "2.0.0",
+          "update_link": "https://github.com/frianasoa/Ze-Notes/releases/download/v2.0.0/zenotes-v2.0.0.xpi",
           "applications": {
             "zotero": {
               "strict_min_version": "7.0.0-beta.70",
               "strict_max_version": "11.*"
             }
           },
-          "update_hash": "sha512:92ada8300cc0294ad9236c80716107343f4aeca81da6f8558dc11855a82ee413edbd7ba79176c4edb326139905cb242c0dcb04aacfaa79789df34ee92bbef347"
+          "update_hash": "sha512:0159050c45a18cc4761ddb38eb65c53be7dac2786d2c770eefbfdd7c0385f710bbd20cce73843a8ec83fe0a00417c6c4308b966b0d09a3b134184d0cf49ceaa1"
         }
       ]
     }

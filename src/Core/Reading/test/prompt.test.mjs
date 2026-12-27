@@ -12,6 +12,8 @@ async function load(file) {
   return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 }
 const {
+  DEFAULT_COLUMNS,
+  DEFAULT_INSTRUCTION,
   chunks,
   composeComment,
   isWholeArray,
@@ -26,6 +28,11 @@ const { pageText } = await load("../locate.ts");
 
 test("columns are what the person typed, tidied", () => {
   assert.deepEqual(parseColumns(" Method, Findings ,, Gap, Method "), ["Method", "Findings", "Gap"]);
+});
+
+test("the first pass asks for the limits, in its columns and in its words", () => {
+  assert.deepEqual(DEFAULT_COLUMNS, ["Method", "Findings", "Limits"]);
+  assert.match(DEFAULT_INSTRUCTION, /the limits it names/);
 });
 
 test("pages go into requests whole and marked, under the cap", () => {

@@ -1,4 +1,5 @@
 import React, { useContext } from "react";
+import ChatHandle from "./Chat/ChatHandle";
 import CellMenu from "./MenuItems/CellMenu";
 import AnnotationElement from "./AnnotationElement";
 import NoteElement from "./NoteElement";
@@ -11,10 +12,12 @@ import { FaHtml5, FaFilePdf, FaO, FaFileImage, FaFile, FaFileExport } from "reac
 type CellProps = {
   data: string | number | zty.ItemData[];
   dataset: zty.CellData;
+  /** The first of its row: it has the handle to choose the whole paper. */
+  first?: boolean;
   children?: React.ReactNode;
 };
 
-const Cell: React.FC<CellProps> = ({ data, dataset, children }) => {
+const Cell: React.FC<CellProps> = ({ data, dataset, first, children }) => {
   const context = useContext(DataContext);
   const handleContextMenu = (event: React.MouseEvent<HTMLTableCellElement, MouseEvent>) => {
     CellMenu.show(context, dataset, event);
@@ -73,6 +76,13 @@ const Cell: React.FC<CellProps> = ({ data, dataset, children }) => {
     >
       {html}
       <ColumnResizer item={dataset} />
+      {first && <ChatHandle target={{ kind: "paper", itemid: String(dataset.itemid) }} name="Choose this paper" />}
+      {data !== undefined && (
+        <ChatHandle
+          target={{ kind: "cell", itemid: String(dataset.itemid), column: dataset.column }}
+          name={`Choose this cell of ${dataset.column}`}
+        />
+      )}
     </td>
   );
   return html;

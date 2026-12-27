@@ -1,5 +1,5 @@
 /**
- * The batch APIs the reading pass can send to — AI zone.
+ * The batch APIs the reading pass can send to.
  *
  * Three of Ze-Notes' providers take a batch of requests, answered within the day at half the
  * price, each in its own shape (the user's request, 2026-10-28):
@@ -13,12 +13,15 @@
  * - **Gemini**: Batch Mode. Requests go in the body (`batchGenerateContent`, under 20 MB) and the
  *   answers come back in the batch itself. Aimed at 24 hours, expired after 48; kept 6 weeks.
  *
+ * The hours are in `BATCH_HOURS`, for the messages too.
+ *
  * DeepSeek's API has no batch endpoint, and a Custom AI's is unknown: neither is offered.
  *
  * Each batch API says the same few things here: what one request is, how a batch is made, how far
  * it has got (with what is needed to read its answers once ended), its answers by key, and how to
  * cancel it. `jobs.ts` keeps the batches and reads their answers into passes.
  */
+import { messageOf } from "../Ai/errors";
 import Providers from "../Ai/Providers";
 import ZPrefs from "../ZPrefs";
 import { messageParams } from "./claude";
@@ -69,12 +72,37 @@ export interface BatchApi {
   cancel(id: string): Promise<BatchState>;
 }
 
+/** The hours after which each service gives up what it has not answered, by provider. */
+export const BATCH_HOURS = { claude: 24, openai: 24, gemini: 48 };
+
 const config = (id: string): zty.AiProviderConfig => Providers.configs[id]!;
 
-async function apikeyOf(id: string): Promise<string> {
+/** A provider's API key; throws, in words for the person, when there is none. */
+export async function apikeyOf(id: string): Promise<string> {
   const apikey = await Providers.apikey(config(id));
   if (!apikey) throw new Error(`${config(id).label} has no API key in Ze-Notes' settings.`);
   return apikey;
+}
+
+/** A batch API's refusal, with its HTTP status. */
+class Refused extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * A failure about a batch, in words for the person when the provider answered that it does not know it. That does not
+ * make the batch lost: another account's key gives the same answer.
+ */
+export function batchError(label: string, e: unknown): unknown {
+  if (!(e instanceof Refused) || (e.status !== 404 && e.status !== 410)) return e;
+  return new Error(
+    `${label} does not know this batch. It may have been sent with another account's key, or no longer be kept there.`,
+  );
 }
 
 /** A request to a batch API, its error said in the provider's words. */
@@ -83,7 +111,12 @@ async function call(
   url: string,
   init: { method?: string; headers: Record<string, string>; body?: string | FormData },
 ): Promise<Response> {
-  const res = await fetch(url, { method: init.method ?? "GET", headers: init.headers, body: init.body });
+  let res: Response;
+  try {
+    res = await fetch(url, { method: init.method ?? "GET", headers: init.headers, body: init.body });
+  } catch (e) {
+    throw new Error(messageOf(label, e));
+  }
   if (!res.ok) {
     let why = `${res.status} ${res.statusText}`;
     try {
@@ -92,7 +125,7 @@ async function call(
     } catch {
       // The status says enough.
     }
-    throw new Error(`${label}: ${why}`);
+    throw new Refused(`${label}: ${why}`, res.status);
   }
   return res;
 }
@@ -165,7 +198,10 @@ const claude: BatchApi = {
           why: String(result.error?.error?.message ?? result.error?.message ?? "error"),
         });
       } else if (result.type === "expired") {
-        answers.set(row.custom_id, { ok: false, why: "not answered within 24 hours (expired, not billed)" });
+        answers.set(row.custom_id, {
+          ok: false,
+          why: `not answered within ${BATCH_HOURS.claude} hours (expired, not billed)`,
+        });
       } else if (result.type === "canceled") {
         answers.set(row.custom_id, { ok: false, why: "canceled before it was answered (not billed)" });
       }
@@ -231,7 +267,7 @@ const openai: BatchApi = {
         body: JSON.stringify({
           input_file_id: uploaded.id,
           endpoint: "/v1/chat/completions",
-          completion_window: "24h",
+          completion_window: `${BATCH_HOURS.openai}h`,
         }),
       }),
     );
@@ -253,7 +289,7 @@ const openai: BatchApi = {
         if (response?.status_code === 200 && response.body) {
           answers.set(row.custom_id, formatted("openai", response.body));
         } else if (row?.error?.code === "batch_expired") {
-          answers.set(row.custom_id, { ok: false, why: "not answered within 24 hours (expired)" });
+          answers.set(row.custom_id, { ok: false, why: `not answered within ${BATCH_HOURS.openai} hours (expired)` });
         } else {
           const why = row?.error?.message ?? response?.body?.error?.message ?? `HTTP ${response?.status_code ?? "?"}`;
           answers.set(row.custom_id, { ok: false, why: String(why) });
@@ -264,7 +300,7 @@ const openai: BatchApi = {
       handle?.status === "failed"
         ? `the batch failed: ${handle?.errors?.data?.[0]?.message ?? "no reason given"}`
         : handle?.status === "expired"
-          ? "not answered within 24 hours (expired)"
+          ? `not answered within ${BATCH_HOURS.openai} hours (expired)`
           : handle?.status === "cancelled"
             ? "canceled before it was answered"
             : undefined;
@@ -375,7 +411,7 @@ const gemini: BatchApi = {
       s === "FAILED"
         ? `the batch failed: ${op?.error?.message ?? "no reason given"}`
         : s === "EXPIRED"
-          ? "not answered within 48 hours (expired)"
+          ? `not answered within ${BATCH_HOURS.gemini} hours (expired)`
           : s === "CANCELLED"
             ? "canceled before it was answered"
             : undefined;

@@ -1,9 +1,17 @@
 import Database from "./Database";
 
+const watchers: ((key: string) => void)[] = [];
+
 const Prefs = {
+  /** `changed` is given the key of what was just saved or removed, until the plugin stops. */
+  watch(changed: (key: string) => void) {
+    watchers.push(changed);
+  },
+
   async set(key: string, value: string) {
     const q = "INSERT OR REPLACE INTO `preferences` (key, value) VALUES (?, ?)";
     await Database.DB.queryAsync(q, [key, value]);
+    watchers.forEach((changed) => changed(key));
   },
 
   async get(key: string, default_value?: any) {
@@ -19,6 +27,7 @@ const Prefs = {
   async remove(key: string) {
     const q = "DELETE FROM `preferences` WHERE key = ?";
     await Database.DB.queryAsync(q, [key]);
+    watchers.forEach((changed) => changed(key));
   },
 
   async search(keyword: string = "") {

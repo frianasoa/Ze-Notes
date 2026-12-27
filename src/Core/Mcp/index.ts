@@ -1,11 +1,11 @@
 /**
- * Ze-Notes for AI programs, over MCP — AI zone (see `../Extensions.ts`).
+ * Ze-Notes for AI programs, over MCP (see `../Extensions.ts`).
  *
  * `POST http://127.0.0.1:23121/mcp`, for a program on this computer such as Claude Code. It reads
  * the papers of the collections the person allowed and proposes passages to highlight; the person
  * reviews them in the Reading pass window, or has them highlighted at once (`accept.ts`) and
  * deletes there what does not fit. With a switch for each, it also adds references and PDFs
- * (`adding.ts`) and corrects references (`editing.ts`). Off by default.
+ * (`adding.ts`) and proposes corrections of references (`editing.ts`). Off by default.
  *
  * A server of its own rather than a route of the browser bridge (`../Bridge/`), so either can run
  * without the other and neither's permissions say anything about the other's. It is the same
@@ -15,9 +15,11 @@
  * with this server's own token. A request with an Origin is a web page's and is always refused.
  */
 import pkg from "../../../package.json";
+import AiLibrary from "../AiLibrary";
 import { header, readBody, sendEmpty, sendError, sendJson } from "../Bridge/http";
 import type { BridgeRequest, BridgeResponse } from "../Bridge/http";
 import { createAddingTools } from "./adding";
+import { PROGRAMS } from "./connect";
 import { createEditingTools } from "./editing";
 import { allowedCollections, forgetPages, pathOf } from "./library";
 import { McpPrefs } from "./prefs";
@@ -178,12 +180,16 @@ const Mcp = {
   token: () => McpPrefs.token(),
   newToken: () => McpPrefs.newToken(),
 
-  /** What to type once so Claude Code knows this server, in every folder. */
-  async command(): Promise<string> {
-    return (
-      `claude mcp add --scope user --transport http zenotes http://127.0.0.1:${McpPrefs.port()}${PATH} ` +
-      `--header "Authorization: Bearer ${await McpPrefs.token()}"`
-    );
+  address: (): string => `http://127.0.0.1:${McpPrefs.port()}${PATH}`,
+
+  /** The programs whose setup is known, to choose from. */
+  programs: (): { id: string; label: string }[] => PROGRAMS.map(({ id, label }) => ({ id, label })),
+
+  /** What one of them needs to connect, and what to do with it. */
+  async setup(id: string): Promise<{ text: string; then: string }> {
+    const program = PROGRAMS.find((p) => p.id === id);
+    if (!program) throw new Error(`No program ${id}`);
+    return { text: program.setup(this.address(), await McpPrefs.token()), then: program.then };
   },
 
   /** The collections allowed. One deleted since is still listed, so it can be taken out. */
@@ -202,7 +208,7 @@ const Mcp = {
       .filter((library: any) => library.libraryType !== "feed")
       .flatMap((library: any) => Zotero.Collections.getByLibrary(library.libraryID, true) as any[]);
     return all
-      .filter((c) => !c.deleted && !taken.has(c.id))
+      .filter((c) => !c.deleted && !taken.has(c.id) && !AiLibrary.holds(c))
       .map((c) => ({ libraryID: c.libraryID, key: c.key, label: labelOf(c) }))
       .sort((a, b) => a.label.localeCompare(b.label));
   },

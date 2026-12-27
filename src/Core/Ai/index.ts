@@ -4,6 +4,7 @@ import DeepSeek from "./DeepSeek";
 import CustomAI from "./CustomAI";
 import AiNotes from "./AiNotes";
 import Claude from "./Claude";
+import MyAis from "./MyAis";
 import Providers from "./Providers";
 
 type AiType = {
@@ -13,6 +14,7 @@ type AiType = {
   CustomAI: typeof CustomAI;
   AiNotes: typeof AiNotes;
   Claude: typeof Claude;
+  MyAis: typeof MyAis;
   Providers: typeof Providers;
   correct(text: string, provider: string): Promise<string>;
 };
@@ -24,6 +26,7 @@ const Ai: AiType = {
   Gemini,
   DeepSeek,
   Claude,
+  MyAis,
   Providers,
 
   async correct(text: string, provider: string): Promise<string> {
@@ -31,7 +34,7 @@ const Ai: AiType = {
 
     if (provider.startsWith("custom:")) {
       const key = provider.substring("custom:".length);
-      const result = await CustomAI.prompt(text, key);
+      const result = await CustomAI.correct(text, key);
       return Array.isArray(result) ? result[0] : result;
     }
 

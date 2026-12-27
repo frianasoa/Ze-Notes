@@ -36,7 +36,7 @@ will not open.
 | `arrange` | `PUT …/settings` — hiding, ordering, colouring, widths, sort | `403 arrange_not_allowed` |
 | `write` | notes and annotation comments | `403 writes_disabled` |
 | `ai` | running a command through this Zotero (AI, translation, OCR) | `403 commands_not_allowed` |
-| `files` | an attachment's file (PDF only), `GET …/attachments/:key/file` | `403 files_not_allowed` |
+| `files` | an attachment's file (PDF only), `GET …/attachments/:key/file` | `403 files_not_allowed` |
 
 `arrange` is deliberately not `write`: letting a page tidy your table is not letting it rewrite
 your notes, and the two are worth saying separately.
@@ -172,7 +172,7 @@ rather than finding out by being refused. It is additive and carries no version 
 client that has never heard of it behaves exactly as before.
 
 `can` may hold `files`. Its **presence** is how a client learns that
-`GET …/attachments/:key/file` exists — `bridgeApi` stays at 8 for it. A bridge without the
+`GET …/attachments/:key/file` exists — `bridgeApi` stays at 8 for it. A bridge without the
 route never lists the key.
 
 `creates` names what this bridge can make from a page's JSON. `["annotations"]` means
@@ -227,6 +227,9 @@ bridge starts announcing it. Raising this number without raising the client's
 ] }
 ```
 
+The collection "Ze-Notes AI", where Ze-Notes keeps what an AI answered, is not listed, and its key
+answers `404 not_found`.
+
 ### `GET /ze-notes/v1/collections/:key/settings`
 
 What the Ze-Notes table shows for that collection: the same `tableoptions` rows the plugin's
@@ -264,6 +267,13 @@ Two translations happen here so a browser client never meets Zotero's internals:
   `columnColors` / `columnTextColors`. Until API 5 the two colour maps were the exception:
   they went out keyed by the label, so a client had to key one object two ways and would
   quietly lose the colour the moment the label was renamed.
+
+**A table for which nothing was chosen yet** hides `id`, `itemid`, `itemtype`, `key`, `zpaths`, `NoTags`,
+`date`, `bookTitle` and `publisher`, except one that holds notes or highlights, and starts with `source`,
+`title`, `journal`. `hiddenColumns` and `columnOrder` say so, while `hide-key` and
+`column-sort-key` are `null` in `raw`. Once the table has been shown in Zotero, `column-sort-key` holds the order of all its columns,
+and new ones are added at its end. Send the whole list back when hiding one more: the list sent is stored as the user's
+choice. These are all Zotero's own fields, so the columns of the matrix are not concerned.
 
 `filter` is `all`, `withTags` or `withoutTags` (stored lower-case as `all` / `withtags` /
 `withouttags`). `raw` is exactly what is stored, for anyone who needs to see through the
@@ -472,7 +482,8 @@ after a five-minute wait.
 
 Event `type` is one of `item`, `collection`, `collection-item`, `item-tag`, or
 `zenotes-settings`. `keys` are Zotero keys where they can be resolved, raw ids otherwise —
-a deleted object can no longer be looked up.
+a deleted object can no longer be looked up. A note moved to the trash comes as `modify` and
+`trash` with its key; `delete` comes only when it is erased from there.
 
 ### `GET /ze-notes/v1/events` — SSE
 
@@ -544,7 +555,10 @@ Replaces the note through `NoteActions.applynote()` (`setNote` + `saveTx`). `409
 
 ### `DELETE /zotero/v1/notes/:key` — write, since API 3
 
-Erases the note (`Zotero.Items.erase`). `?ifDateModified=<value>` makes it conditional and
+Moves the note to Zotero's trash (`Zotero.Items.trashTx`), where it can be restored until the
+trash is emptied. A note in the trash answers `404 not_found` here, to `PATCH` and to
+`GET …/items/:key`, and is left out of the matrix and of `…/items/:key/notes`; restored in
+Zotero, it is back under the same key. `?ifDateModified=<value>` makes it conditional and
 answers the same `409` shape as the `PATCH`.
 
 ```json
@@ -672,7 +686,7 @@ Both routes:
   Origin and token gate like everything else, because `authorise()` runs before routing.
 - **Serve images only.** `attachmentContentType` must start with `image/`. This is what
   stops the route being a way to read a PDF, or anything else, out of the library. Handing a
-  PDF over is `…/attachments/:key/file`, below, behind its own `files` capability.
+  PDF over is `…/attachments/:key/file`, below, behind its own `files` capability.
 - Send bytes through `sendBytes()`, never `response.write()` — see the warning in `http.ts`.
   Most of a PNG is bytes above 0x7F, so `write()` would destroy it even more thoroughly than
   it destroys Japanese text.
@@ -681,7 +695,7 @@ Both routes:
   referrers. A client fetches the bytes with the bearer header and makes a blob URL, which
   is what Clew does in both modes.
 
-### `GET /zotero/v1/attachments/:key/file` — `files`, announced by `can.files`
+### `GET /zotero/v1/attachments/:key/file` — `files`, announced by `can.files`
 
 An attachment's PDF, whole, so a page can analyse it as a document linked to its item. This
 route crosses the line the image routes draw, deliberately, so it needs `files` rather than
@@ -689,12 +703,12 @@ route crosses the line the image routes draw, deliberately, so it needs `files` 
 
 ```
 GET /zotero/v1/attachments/:key/file[?library=<libraryID>]
-→ 200  Content-Type: application/pdf   Cache-Control: no-store   <bytes>
-→ 403  { "error": { "code": "files_not_allowed" } }  this page has no FILES box ticked
-→ 404  { "error": { "code": "not_found" } }          no such attachment (or not an attachment)
-→ 404  { "error": { "code": "no_file" } }            linked URL, or the file is not on this disk
-→ 413  { "error": { "code": "file_too_large" } }     over 64 MB
-→ 415  { "error": { "code": "not_a_pdf" } }          attachmentContentType is not application/pdf
+→ 200  Content-Type: application/pdf   Cache-Control: no-store   <bytes>
+→ 403  { "error": { "code": "files_not_allowed" } }  this page has no FILES box ticked
+→ 404  { "error": { "code": "not_found" } }          no such attachment (or not an attachment)
+→ 404  { "error": { "code": "no_file" } }            linked URL, or the file is not on this disk
+→ 413  { "error": { "code": "file_too_large" } }     over 64 MB
+→ 415  { "error": { "code": "not_a_pdf" } }          attachmentContentType is not application/pdf
 ```
 
 - `?library=` works as on every other item route.
@@ -759,6 +773,10 @@ or to an annotation's quoted text rather than its comment (`quote`). A note key 
 note, an annotation key to its comment; the slicing is `Utils.splitcontents`, the same call the
 plugin's table uses to draw those parts, so both ends mean the same thing by construction.
 
+A key that names nothing is skipped, and the command runs on the others: `pieces` and
+`characters` count only what was kept. A note in Zotero's trash is not there, as for the other
+routes, until it is restored.
+
 The pieces are kept **in the order the page sent them** and handed to the command as
 `{ element, value }` objects — the shape `PromptFormat.zcontent` already gives the AI, so a
 command over the bridge puts the same thing in front of the model as the right-click menu does.
@@ -774,9 +792,9 @@ request left open that long fails for reasons nobody can debug. Refusals:
 | | |
 |---|---|
 | `404 unknown_command` | not in `/capabilities` |
-| `409 command_unavailable` | in the list, but not runnable — no API key, no target language |
+| `409 command_unavailable` | in the list, but not runnable — no API key |
 | `400 bad_request` | `targets` missing, or naming no key |
-| `404 not_found` | none of those keys holds any text |
+| `404 not_found` | none of those keys holds any text, or only notes in the trash do |
 | `413 too_large` | over the character cap |
 
 The cap is `extensions.zenotes.v1.bridge-command-cap`, **100 000 characters** by default and
@@ -796,6 +814,9 @@ half happened to fit is worse than no summary.
 The last fifty jobs are kept, so a page that was closed mid-run can still come back for one.
 `total` is 1 for an AI prompt, which is a single call however many pieces it was given, and the
 number of pieces for a translation, which is one call each.
+
+A translation service that answers without a translation (a reply of another form, or an empty text for a
+piece that has some) makes the job `failed`, with the reason in `message`; it is never `done` with an error as its `answer`.
 
 ### On the change stream
 

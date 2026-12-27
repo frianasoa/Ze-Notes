@@ -110,17 +110,25 @@ export function isEmptyRow(row: Record<string, unknown>, names: string[], hidden
   return !Object.keys(row).some((key) => !NATIVE_FIELDS.has(key) && isShown(key, names, hidden));
 }
 
-/** The prefixes found in `tags`, by name, with the columns each would have. */
-export function prefixesIn(tags: string[]): Array<{ name: string; columns: string[] }> {
-  const found = new Map<string, Set<string>>();
+/**
+ * The prefixes found in `tags`, by name, with the columns each would have. `twice` has the tags that make several
+ * columns with the same title, such as `Study1:Method` and `Study1: Method`.
+ */
+export function prefixesIn(tags: string[]): Array<{ name: string; columns: string[]; twice: string[][] }> {
+  const found = new Map<string, Map<string, Set<string>>>();
   for (const tag of tags) {
     const parts = cut(tag);
     if (!parts) continue;
-    if (!found.has(parts.namespace)) found.set(parts.namespace, new Set());
-    found.get(parts.namespace)!.add(parts.column);
+    const columns = found.get(parts.namespace) ?? new Map<string, Set<string>>();
+    columns.set(parts.column, (columns.get(parts.column) ?? new Set()).add(tag));
+    found.set(parts.namespace, columns);
   }
   return [...found]
-    .map(([name, columns]) => ({ name, columns: [...columns].sort((a, b) => a.localeCompare(b)) }))
+    .map(([name, columns]) => ({
+      name,
+      columns: [...columns.keys()].sort((a, b) => a.localeCompare(b)),
+      twice: [...columns.values()].filter((written) => written.size > 1).map((written) => [...written].sort()),
+    }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

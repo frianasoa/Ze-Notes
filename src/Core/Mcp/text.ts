@@ -1,5 +1,5 @@
 /**
- * Turning what Zotero holds into text for a program, in pieces it can take — AI zone. Pure.
+ * Turning what Zotero holds into text for a program, in pieces it can take. Pure.
  */
 
 /**

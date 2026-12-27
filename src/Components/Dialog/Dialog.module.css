@@ -1,3 +1,18 @@
+/* The button that does what the dialog is for */
+.primary {
+  padding: 0.4em 1.4em;
+  border: 0;
+  border-radius: 0.3em;
+  background-color: #0868d2;
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.primary:hover {
+  background-color: #0654a8;
+}
+
 @media (prefers-color-scheme: light) {
   .header {
     background-color: #f5f5f5;

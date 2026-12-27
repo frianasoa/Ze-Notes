@@ -1,5 +1,5 @@
 /**
- * The one Reading pass window, with a tab per thing being read — AI zone.
+ * The one Reading pass window, with a tab per thing being read.
  *
  * Every way in (the reader's menu, the collection and items menus, Tools › Ze Notes) opens a tab in
  * the same window rather than a window of its own: a tab for a batch of papers, a tab for each PDF.

@@ -1,5 +1,5 @@
 /**
- * The reading pass for many papers — AI zone (see `../Extensions.ts`).
+ * The reading pass for many papers (see `../Extensions.ts`).
  *
  * Right-click a collection, or a selection of items, and choose "Ze-Notes: Reading pass…". A
  * window lists the papers with a tick box each; the ticked ones are read one after another, each
@@ -9,19 +9,21 @@
  * 2026-10-26: a window of its own (the Ze-Notes table is not changed), review first, one by one.
  */
 import Config from "../../Config";
+import SettingsPage, { MY_AIS } from "../SettingsPage";
 import Garbage from "../Garbage";
 import Prefs from "../Prefs";
 import { createXULElement } from "../../globals";
-import { readingAis } from "./ai";
-import type { NotUsable, ReadingAi } from "./ai";
+import { checkUsable, readingAis, whyAbsent } from "./ai";
+import type { NotUsable, ReadingAis } from "./ai";
 import { showReader, withReader } from "./background";
 import { defaultChoice, layout, namespaceForm, passChoiceOf, rememberChoice, usedSettings } from "./choice";
 import { showTab } from "./host";
 import type { FormChoice } from "./choice";
 import { forget, globalHistory, historyOf, recordUse } from "./history";
 import type { HistoryEntry, UsedSettings } from "./history";
-import { asSendMode, cancelJob, checkJob, discardJob, listJobs, submitJob } from "./jobs";
-import type { BatchJob } from "./jobs";
+import { BATCH_HOURS } from "./batchapi";
+import { asSendMode, cancelJob, checkJob, discardJob, listJobs, notRead, submitJob } from "./jobs";
+import type { Again, BatchJob, NotRead } from "./jobs";
 import { passFor } from "./pass";
 import { deletePreset, listPresets, savePreset } from "./presets";
 import type { Preset } from "./presets";
@@ -62,10 +64,13 @@ export interface BatchController {
     usable: Array<{ id: string; label: string; detail: string; claude: boolean; batch: boolean }>;
     notUsable: NotUsable[];
   }>;
+  /** Why an AI chosen before is not among them, by its id, for the person. */
+  whyAbsent(id: string): string;
   openSettings(): void;
   /**
    * Reads the papers one by one. `onPaper` is told as each starts and ends; `shouldStop` is asked
-   * between papers, so Stop lets the paper in hand finish rather than throwing its cost away.
+   * between papers, so Stop lets the paper in hand finish rather than throwing its cost away. An
+   * AI that can no longer be used stops the rest in the same way, with the reason.
    *
    * With an AI that has a batch API (Claude, OpenAI, Gemini) and `batchApi`, the papers are read and sent as batches instead (`jobs.ts`), one per
    * paper or one for all (`batchSend`); each paper sent is told with `waiting`, and the job returned.
@@ -79,18 +84,27 @@ export interface BatchController {
       shouldStop(): boolean;
     },
   ): Promise<BatchJob | null>;
-  /** The Claude batches still waiting to be read, from any collection. */
+  /** The hours after which each service gives up what it has not answered, by the AI's id. */
+  batchHours: Record<string, number>;
+  /** The batches still waiting to be read, from any collection. */
   jobs(): Promise<BatchJob[]>;
-  /** Asks how far a batch has got, and reads its answers once it has ended; null when done with. */
+  /** The papers of a batch whose answers could not be read, and why. */
+  notRead(job: BatchJob): NotRead[];
+  /**
+   * Asks how far a batch has got, and reads its answers once it has ended; null when done with. `again` tries the
+   * papers of `notRead` too, or makes their pass "without" what is missing.
+   */
   checkJob(
     id: string,
     hooks: {
       onProgress(itemID: number, message: string): void;
-      onPaper(itemID: number, outcome: { ok: boolean; message: string; row?: PaperRow }): void;
+      onPaper(itemID: number, outcome: { ok: boolean; message: string; row?: PaperRow; waiting?: boolean }): void;
     },
+    again?: Again,
   ): Promise<BatchJob | null>;
   cancelJob(id: string): Promise<BatchJob | null>;
-  discardJob(id: string): Promise<void>;
+  /** Null once forgotten; else it is kept, and why it could not be cancelled. `anyway` forgets it all the same. */
+  discardJob(id: string, anyway?: boolean): Promise<string | null>;
   review(itemID: number): Promise<void>;
   /** The pinned settings, offered in every Reading pass window. */
   presets(): Promise<Preset[]>;
@@ -165,7 +179,9 @@ async function indexAndCount(attachment: any): Promise<number | null> {
   if (words) return words;
   try {
     const result = await (Zotero as any).PDFWorker.getFullText(attachment.id, null);
-    const n = String(result?.text ?? "").split(/\s+/).filter(Boolean).length;
+    const n = String(result?.text ?? "")
+      .split(/\s+/)
+      .filter(Boolean).length;
     return n > 0 ? n : null;
   } catch {
     return null;
@@ -222,7 +238,8 @@ const tickedKey = (scope: string): string => `reading-batch/${scope}`;
  * its own with them later.
  */
 function controllerFor(title: string, scope: string, inherit: string[], items: any[]): BatchController {
-  let ais: ReadingAi[] = [];
+  /** The AIs as the window shows them. */
+  let ais: ReadingAis | null = null;
   const byID = new Map(items.map((i) => [i.id as number, i]));
   const byKey = new Map(items.map((i) => [`${i.libraryID}/${i.key}`, i.id as number]));
 
@@ -262,7 +279,7 @@ function controllerFor(title: string, scope: string, inherit: string[], items: a
     },
     async providers() {
       const found = await readingAis();
-      ais = found.usable;
+      ais = found;
       return {
         usable: found.usable.map(({ id, label, detail, claude, batch }) => ({
           id,
@@ -274,12 +291,14 @@ function controllerFor(title: string, scope: string, inherit: string[], items: a
         notUsable: found.notUsable,
       };
     },
+    whyAbsent: (id) => (ais ? whyAbsent(ais, id) : ""),
     openSettings() {
-      (Zotero.Utilities as any).Internal.openPreferences(Config.id);
+      SettingsPage.open(MY_AIS);
     },
     async run(choice, itemIDs, hooks) {
-      const ai = ais.find((a) => a.id === choice.provider);
+      const ai = ais?.usable.find((a) => a.id === choice.provider);
       if (!ai) throw new Error("Choose an AI first.");
+      await checkUsable(ai.id);
       rememberChoice(choice);
       await recordUse([scope, ...inherit], title, usedSettings(choice, ai, true));
       const passChoice = passChoiceOf(choice);
@@ -302,14 +321,15 @@ function controllerFor(title: string, scope: string, inherit: string[], items: a
           mode: asSendMode(choice.batchSend),
           papers,
           onProgress: hooks.onProgress,
-          onSent: (itemID, parts) =>
+          onSent: (itemID) =>
             hooks.onPaper(itemID, {
               ok: true,
               waiting: true,
-              message: `sent to ${ai.label}'s batch API (${parts} part${parts === 1 ? "" : "s"}), waiting for the answers`,
+              message: "Sent, waiting for the answers",
             }),
           onSkipped: (itemID, why) => hooks.onPaper(itemID, { ok: false, message: why }),
           shouldStop: hooks.shouldStop,
+          checkAi: () => checkUsable(ai.id),
         });
       }
 
@@ -317,6 +337,7 @@ function controllerFor(title: string, scope: string, inherit: string[], items: a
         if (hooks.shouldStop()) break;
         const item = byID.get(itemID);
         if (!item) continue;
+        await checkUsable(ai.id);
         const row = await rowFor(item);
         if (!row.attachmentID) {
           hooks.onPaper(itemID, { ok: false, message: row.why ?? "no PDF", row });
@@ -340,16 +361,18 @@ function controllerFor(title: string, scope: string, inherit: string[], items: a
       }
       return null;
     },
+    batchHours: BATCH_HOURS,
     jobs: listJobs,
-    checkJob(id, hooks) {
-      return checkJob(id, {
-        onProgress: hooks.onProgress,
-        async onPaper(itemID, outcome) {
-          // A paper of another collection's batch has no row here; the outcome is told all the same.
-          const item = byID.get(itemID) ?? (Zotero.Items.get(itemID) as any);
-          hooks.onPaper(itemID, { ...outcome, row: item ? await rowFor(item) : undefined });
-        },
-      });
+    notRead,
+    checkJob(id, hooks, again) {
+      const { onProgress } = hooks;
+      const onPaper: typeof hooks.onPaper = async (itemID, outcome) => {
+        // A paper of another collection's batch has no row here; the outcome is told all the same.
+        const item = byID.get(itemID) ?? (Zotero.Items.get(itemID) as any);
+        const row = item ? await rowFor(item).catch(() => undefined) : undefined;
+        hooks.onPaper(itemID, { ...outcome, row });
+      };
+      return checkJob(id, { onProgress, onPaper }, again);
     },
     cancelJob,
     discardJob,
@@ -435,15 +458,8 @@ export function forSelection(win: any): boolean {
 
 const MENU_IDS = { collection: `${Config.slug}-reading-collection`, items: `${Config.slug}-reading-items` };
 
-const ICON = "chrome://zenotes/content/icons/reading-pass.png";
-const ICON_DARK = "chrome://zenotes/content/icons/reading-pass-dark.png";
-
-/** The icon for the theme the window is in now: Zotero can switch between light and dark. */
-const iconFor = (win: any): string =>
-  win.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? ICON_DARK : ICON;
-
-/** Each popup's listener, so the icon is chosen as the menu opens and the listener can go. */
-const showing: Array<{ popup: any; listener: () => void }> = [];
+/** Its sign is black or white by itself, for the theme it is seen in. */
+const ICON = "chrome://zenotes/content/icons/menu-reading.svg";
 
 /**
  * Adds the two menu entries to every main window. Ze-Notes' own menus are not changed. The entry
@@ -464,19 +480,15 @@ export function addBatchMenus(open: OpenReading): void {
       menuitem.id = id;
       menuitem.setAttribute("label", "Reading pass…");
       menuitem.className = "menuitem-iconic";
-      menuitem.setAttribute("image", iconFor(win));
+      menuitem.setAttribute("image", ICON);
       menuitem.addEventListener("command", () => command(win));
       Garbage.collect(menuitem);
       popup.appendChild(menuitem);
-      const listener = (): void => menuitem.setAttribute("image", iconFor(win));
-      popup.addEventListener("popupshowing", listener);
-      showing.push({ popup, listener });
     }
   }
 }
 
 export function removeBatchMenus(): void {
-  for (const { popup, listener } of showing.splice(0)) popup.removeEventListener("popupshowing", listener);
   for (const win of Zotero.getMainWindows?.() ?? []) {
     for (const id of Object.values(MENU_IDS)) (win as any).document?.getElementById(id)?.remove();
   }

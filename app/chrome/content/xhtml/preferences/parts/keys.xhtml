@@ -1,0 +1,24 @@
+<html:div class="setting-part" xmlns:html="http://www.w3.org/1999/xhtml">
+<div id="keys-settings" xmlns="http://www.w3.org/1999/xhtml">
+<style>
+  #keys-settings td:first-child { vertical-align: top; }
+  #keys-settings .keys-info { opacity: 0.6; cursor: help; }
+  #keys-settings p { margin: 0 0 0.4em; overflow-wrap: anywhere; }
+  #keys-settings p:empty { display: none; }
+  #keys-settings #keys-unreadable { color: #9c2c2c; }
+</style>
+<table class="zn-settings1 zn-fields">
+  <tr>
+    <td>
+      <label title="API keys and tokens are saved so that only your account on this computer can read them. They do not follow your profile, or a copy of Ze Notes' data, to another computer or to an older Ze Notes: type them again there. A program running under your account could still ask this computer for them.">Protection <span class="keys-info">ⓘ</span></label>
+    </td>
+    <td>
+      <p id="keys-status"></p>
+      <p id="keys-unreadable"></p>
+      <button id="keys-protect" hidden="hidden" onclick="ZeNotes_Keys.protect()">Protect my keys now</button>
+      <p id="keys-result"></p>
+    </td>
+  </tr>
+</table>
+</div>
+</html:div>

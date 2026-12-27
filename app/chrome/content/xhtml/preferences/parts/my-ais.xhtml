@@ -1,0 +1,133 @@
+<html:div class="setting-part" xmlns:html="http://www.w3.org/1999/xhtml">
+<div id="my-ais" xmlns="http://www.w3.org/1999/xhtml">
+<style>
+  /* Not the attribute "hidden": Zotero's search in the settings passes over what has it. */
+  #my-ais .my-ais-off { display: none; }
+  #my-ais .my-ais-info { opacity: 0.6; cursor: help; }
+  #my-ais button { min-width: 0; width: auto; margin: 0; white-space: nowrap; }
+  #my-ais p { margin: 0 0 0.6em; }
+  #my-ais p:empty { display: none; }
+  #my-ais-table { border-collapse: collapse; margin-bottom: 0.6em; }
+  #my-ais-table > thead th { text-align: start; font-weight: 600; white-space: nowrap; }
+  #my-ais-table > thead th, #my-ais-lines > tr > td { padding: 0.3em 0.8em 0.3em 0; }
+  #my-ais-lines > tr > td { border-top: 1px solid var(--fill-quaternary, #ccc); overflow-wrap: anywhere; }
+  #my-ais-lines > tr > td.my-ais-tight { width: 1%; padding-right: 0.4em; white-space: nowrap; }
+  #my-ais-lines > tr > td.my-ais-state { padding-right: 0.8em; color: var(--accent-red, #9c2c2c); }
+  #my-ais-lines > tr > td > input { margin: 0; }
+  #my-ais-lines > tr#my-ais-opened > td { border-top: 0; padding: 0 0 0.8em; }
+  #my-ais-form { border: 1px solid var(--fill-quaternary, #ccc); border-radius: 0.3em; padding: 0.6em; }
+  #my-ais-new #my-ais-form { margin-top: 0.6em; }
+  #my-ais-form td { padding: 0.15em 0; vertical-align: top; }
+  /* As wide as in the other sections, but for the frame of the form. */
+  #my-ais-form td:first-child {
+    width: calc(var(--zn-label) - 0.6em - 1px); padding: 0.5em 1em 0 0; overflow-wrap: anywhere;
+  }
+  #my-ais-form input, #my-ais-form select, #my-ais-form textarea {
+    font-size: 1em; padding: 0.4em; margin: 0; border: 1px solid #ccc; border-radius: 0.3em;
+    text-align: start; width: 100%; min-width: 0;
+  }
+  #my-ais-form textarea { min-height: 4.5em; resize: vertical; }
+  #my-ais-form #my-ais-maxtoken { width: 8em; }
+  #my-ais-form .my-ais-key { display: flex; gap: 0.4em; align-items: center; }
+  #my-ais-form #my-ais-typed { margin-top: 0.2em; }
+  #my-ais-form .my-ais-buttons { display: flex; gap: 0.4em; padding-top: 0.4em; }
+</style>
+
+<p id="my-ais-problem" role="status"></p>
+<p id="my-ais-none" class="my-ais-off">No AI yet.</p>
+<table id="my-ais-table" class="my-ais-off">
+  <thead>
+    <tr>
+      <th scope="col">Name</th>
+      <th scope="col">Service</th>
+      <th scope="col">Model</th>
+      <th scope="col" aria-label="State"></th>
+      <th scope="col"
+          title="Ticked: offered in the menus and the reading pass. The first of each service, and the default Custom AI, are offered as soon as they can be used.">Use <span class="my-ais-info">ⓘ</span></th>
+      <th scope="col" aria-label="Edit"></th>
+      <th scope="col" aria-label="Delete"></th>
+    </tr>
+  </thead>
+  <tbody id="my-ais-lines"></tbody>
+</table>
+
+<button id="my-ais-add" aria-expanded="false" aria-controls="my-ais-form" onclick="ZeNotes_MyAis.toggle('')">Add an AI</button>
+
+<div id="my-ais-new">
+<div id="my-ais-form" class="my-ais-off" role="group">
+<table>
+  <tr data-field="service">
+    <td><label for="my-ais-service">Service</label></td>
+    <td><select id="my-ais-service"></select></td>
+  </tr>
+  <tr data-field="name">
+    <td>
+      <label for="my-ais-name"
+             title="As the menus show it. It cannot be changed later: chats and reading passes know the AI by it.">Name <span class="my-ais-info">ⓘ</span></label>
+    </td>
+    <td><input id="my-ais-name" type="text" /></td>
+  </tr>
+  <tr data-field="url">
+    <td><label for="my-ais-url">URL</label></td>
+    <td><input id="my-ais-url" type="text" /></td>
+  </tr>
+  <tr data-field="apikey">
+    <td><label for="my-ais-apikey" id="my-ais-apikey-label">API key <span class="my-ais-info">ⓘ</span></label></td>
+    <td>
+      <div class="my-ais-key">
+        <input id="my-ais-apikey" type="password" />
+        <button id="my-ais-getkey" onclick="ZeNotes_MyAis.getkey()">Get a key</button>
+      </div>
+    </td>
+  </tr>
+  <tr data-field="model">
+    <td><label for="my-ais-model" id="my-ais-model-label">Model</label></td>
+    <td>
+      <select id="my-ais-model"></select>
+      <input id="my-ais-typed" type="text" aria-labelledby="my-ais-model-label" />
+      <div id="my-ais-model-state" role="status"></div>
+    </td>
+  </tr>
+  <tr data-field="maxtoken">
+    <td>
+      <label for="my-ais-maxtoken"
+             title="How long an answer can be, in tokens: about 3 for 2 words. What the model thinks before it answers counts too, and an answer that reaches the limit is cut. Example: 1500 for about 1000 words. Empty: no limit is set, but for Claude, which has 16000.">Longest answer <span class="my-ais-info">ⓘ</span></label>
+    </td>
+    <td><input id="my-ais-maxtoken" type="text" inputmode="numeric" /></td>
+  </tr>
+  <tr data-field="options">
+    <td>
+      <label for="my-ais-options"
+             title="What is sent to the service, in JSON, as its own documentation asks for it. ${apikey}, ${model}, ${systemmessage} and ${userprompt} are replaced by the fields of this form, and ${data} by what you send from the table.&#10;Example: {&quot;method&quot;: &quot;POST&quot;, &quot;headers&quot;: {&quot;Authorization&quot;: &quot;Bearer ${apikey}&quot;, &quot;Content-Type&quot;: &quot;application/json&quot;}, &quot;body&quot;: {&quot;model&quot;: &quot;${model}&quot;, &quot;messages&quot;: [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;${userprompt} ${data}&quot;}]}}">Options <span class="my-ais-info">ⓘ</span></label>
+    </td>
+    <td><textarea id="my-ais-options"></textarea></td>
+  </tr>
+  <tr data-field="format">
+    <td>
+      <label for="my-ais-format"
+             title="Where the answer is in what the service sends back: a JavaScript function that takes the whole reply and gives the list of answers.&#10;Example, for a service that replies as OpenAI does: (data) => data.choices.map((choice) => choice.message.content)">Format <span class="my-ais-info">ⓘ</span></label>
+    </td>
+    <td><textarea id="my-ais-format"></textarea></td>
+  </tr>
+  <tr data-field="systemmessage">
+    <td><label for="my-ais-systemmessage">System message</label></td>
+    <td><textarea id="my-ais-systemmessage"></textarea></td>
+  </tr>
+  <tr data-field="userprompt">
+    <td><label for="my-ais-userprompt">User prompt</label></td>
+    <td><textarea id="my-ais-userprompt"></textarea></td>
+  </tr>
+  <tr>
+    <td></td>
+    <td>
+      <div class="my-ais-buttons">
+        <button id="my-ais-save" onclick="ZeNotes_MyAis.add()">Add</button>
+        <button id="my-ais-close" onclick="ZeNotes_MyAis.leave()">Close</button>
+      </div>
+    </td>
+  </tr>
+</table>
+</div>
+</div>
+</div>
+</html:div>

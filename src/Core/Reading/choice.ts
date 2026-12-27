@@ -1,5 +1,5 @@
 /**
- * The reading form's choices, as both windows read and remember them — AI zone.
+ * The reading form's choices, as both windows read and remember them.
  *
  * What the person last chose (the AI, the columns, what to look for, the writing language and
  * whether comments add a paraphrase or a translation) is remembered in Ze-Notes' preferences and

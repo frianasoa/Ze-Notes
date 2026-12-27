@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- The reading pass for many papers — AI zone (see src/Core/Extensions.ts and src/Core/Reading/batch.ts). -->
+<!-- The reading pass for many papers (see src/Core/Extensions.ts and src/Core/Reading/batch.ts). -->
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
 <head>
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
@@ -21,29 +21,28 @@
   <p id="scope" class="muted"></p>
 
   <section id="ask">
+    <!-- Outside the fold, which can be closed: why the AI chosen before is not selected. -->
+    <p id="ai-gone" class="notice" role="status" hidden="hidden"></p>
     <!-- Every setting in one fold, so the list of papers has the room. -->
     <details id="settings-acc" class="accordion">
     <summary><span class="label">Settings</span> <span id="settings-summary" class="muted"></span></summary>
     <!-- Settings to use again (src/Core/Reading/history.ts, presets.ts): pinned, used here, used anywhere. -->
     <div id="presets-box" class="presets">
-      <p class="label" title="Offered in every Reading pass window: every collection, every selection, every PDF. Pin the form's settings, or a set used before.">Pinned settings <span class="muted">(in every Reading pass window)</span></p>
+      <p class="label">Pinned settings <span class="info" tabindex="0" title="Offered in every Reading pass window.">ⓘ</span></p>
       <ul id="presets"></ul>
-      <p class="label" title="The settings each Read used on these papers (for several collections opened together, also kept for each), newest first. The window opens with the newest.">Used here before</p>
+      <p class="label">Used here <span class="info" tabindex="0" title="The settings of each pass, the newest first. The window opens with the newest.">ⓘ</span></p>
       <ul id="history-here"></ul>
-      <label class="switch small" title="Also lists the settings used in any other Reading pass window, with where. Hidden unless ticked, so it is not taken for this one's own.">
-        <input id="show-anywhere" type="checkbox" /> Show settings used elsewhere</label>
+      <label class="switch small">
+        <input id="show-anywhere" type="checkbox" /> Show those used elsewhere</label>
       <div id="history-anywhere-box" hidden="hidden">
-        <p class="label">Used anywhere</p>
+        <p class="label">Used elsewhere</p>
         <ul id="history-anywhere"></ul>
       </div>
     </div>
     <div id="no-provider" class="notice" hidden="hidden">
-      <p>
-        No AI is set up for Ze-Notes yet. Add an API key and a model for one of the providers, or a
-        Custom AI, in Ze-Notes' settings. Then press Check again.
-      </p>
+      <p>No AI is set up yet. <span class="info" tabindex="0" title="Add one in the settings, under My AIs, then check again.">ⓘ</span></p>
       <div class="actions">
-        <button id="settings-big" type="button" class="primary">Open Ze-Notes settings</button>
+        <button id="settings-big" type="button" class="primary">Open settings</button>
         <button id="recheck" type="button">Check again</button>
       </div>
     </div>
@@ -52,70 +51,52 @@
       <div id="provider" class="choices" role="radiogroup" aria-label="AI"></div>
       <p id="not-usable" class="muted small" hidden="hidden">
         <span id="not-usable-list"></span>
-        <button id="settings-small" type="button" class="link">Ze-Notes settings</button>
+        <button id="settings-small" type="button" class="link">Settings</button>
       </p>
     </fieldset>
     <!-- Claude only (src/Core/Reading/claude.ts): shown while Claude is the AI chosen. -->
     <fieldset id="claude-box" hidden="hidden">
-      <legend>Thinking <span class="muted">(Claude only)</span></legend>
+      <legend>Thinking </legend>
       <div id="thinking" class="choices" role="radiogroup" aria-label="Thinking"></div>
     </fieldset>
     <!-- Claude, OpenAI, Gemini (src/Core/Reading/batchapi.ts): shown while one of them is chosen. -->
     <fieldset id="batch-box" hidden="hidden">
-      <legend>Batch API <span class="muted">(Claude, OpenAI, Gemini)</span></legend>
-      <label id="batch-api-label" class="switch"><input id="batch-api" type="checkbox" /> Send through <span id="batch-api-name">the provider's batch API</span> <span class="muted">(half price; answers within 24 hours)</span></label>
+      <legend>Batch API <span id="batch-info" class="info" tabindex="0">ⓘ</span></legend>
+      <label id="batch-api-label" class="switch"><input id="batch-api" type="checkbox" /> <span id="batch-api-name">the provider's batch API</span> <span id="batch-api-time" class="muted"></span></label>
       <div id="batch-send" class="choices batch-send" role="radiogroup" aria-label="Batch results" hidden="hidden"></div>
     </fieldset>
-    <div id="ai-hint-box" hidden="hidden">
-      <p class="small"><button id="claude-hint-toggle" type="button" class="link">What do these mean?</button></p>
-      <div id="claude-hint" class="notice small claude-hint" hidden="hidden"></div>
-    </div>
     <!-- Shown when columns are grouped by namespace (src/Core/Namespaces/). -->
     <fieldset id="namespace-box" hidden="hidden">
-      <legend title="Put before each column's name in the tag: “Study1:Results” is the column “Results” of “Study1”.">Namespace <span class="muted">ⓘ</span></legend>
+      <legend>Namespace <span class="info" tabindex="0" title="Put before each column's name in the tag: “Study1:Results” is the column “Results” of “Study1”.">ⓘ</span></legend>
       <div id="namespace" class="choices" role="radiogroup" aria-label="Namespace"></div>
     </fieldset>
-    <label>Columns <span class="muted">(comma-separated; each becomes a tag, and so a column of the table)</span>
+    <label>Columns <span class="info" tabindex="0" title="Separated by commas. Each is a tag, and a column of the table.">ⓘ</span>
       <input id="columns" type="text" />
     </label>
     <label>What to look for
       <textarea id="instruction" rows="3"></textarea>
     </label>
     <fieldset>
-      <legend>Comments</legend>
-      <p class="muted small">
-        Each comment is in Ze-Notes' parts. A summary of what the passage says is always there; a
-        paraphrase and a translation of the quote can be added below it.
-      </p>
+      <legend>Comments <span class="info" tabindex="0" title="The summary says what the passage says. A paraphrase and a translation of the quote can follow it.">ⓘ</span></legend>
       <div class="choices">
-        <label><input type="checkbox" checked="checked" disabled="disabled" /> <span>[[Summary]]</span></label>
-        <label><input id="paraphrase" type="checkbox" /> <span>[[Paraphrase]]</span></label>
-        <label><input id="translation" type="checkbox" /> <span>[[Translation]]</span></label>
+        <label><input type="checkbox" checked="checked" disabled="disabled" /> <span>Summary</span></label>
+        <label><input id="paraphrase" type="checkbox" /> <span>Paraphrase</span></label>
+        <label><input id="translation" type="checkbox" /> <span>Translation</span></label>
       </div>
-      <label class="inline">Writing language <input id="language" type="text" size="16" /></label>
+      <label class="inline">Language <input id="language" type="text" size="16" /></label>
     </fieldset>
     <p class="small"><button id="save-preset" type="button" class="link">Pin these settings…</button></p>
     </details>
   </section>
 
-  <!-- Claude batches still waiting to be read (src/Core/Reading/jobs.ts), from any collection. -->
+  <!-- Batches still waiting to be read (src/Core/Reading/jobs.ts), from any collection. -->
   <section id="jobs-box" hidden="hidden">
-    <h2>Sent to Claude's Batch API</h2>
-    <p class="muted small">
-      Their answers are read here when Claude has them (it is asked every minute while this window
-      is open), checked against the PDFs and kept as passes; then press Review on a paper.
-    </p>
+    <h2>Sent to a batch API <span class="info" tabindex="0" title="Looked at every minute while this window is open. Once answered, the passes are in the list below, to review.">ⓘ</span></h2>
     <ul id="jobs" class="jobs"></ul>
   </section>
 
   <section>
-    <h2>Papers</h2>
-    <p class="muted small">
-      Each ticked paper is read on its own, one after another, and its proposals are kept. Nothing
-      is saved to Zotero here: press Review on a paper to look over its proposals and save them.
-      Your ticks are remembered for this collection. The first time, papers read before are not
-      ticked; reading one again adds a new pass beside the earlier ones.
-    </p>
+    <h2>Papers <span class="info" tabindex="0" title="The ticked papers are read. Nothing is saved in Zotero before you review it. A paper read again gets a new pass beside the earlier ones.">ⓘ</span></h2>
     <table id="papers">
       <thead>
         <tr>
@@ -123,7 +104,7 @@
           <th>Paper</th>
           <th>Pages</th>
           <th>Words</th>
-          <th>Last reading pass</th>
+          <th>Last pass</th>
           <th></th>
         </tr>
       </thead>
@@ -131,8 +112,12 @@
     </table>
   </section>
 
+  <p class="muted small">The text of the PDFs is sent to the AI. <span class="info" tabindex="0" title="Only the ticked papers. Each quote is looked for in its PDF: one that is not there word for word is never saved. Nothing is saved until you press Save.">ⓘ</span></p>
+
   <footer>
     <button id="run" type="button" class="primary" disabled="disabled">Read the ticked papers</button>
+    <!-- The tick of the Batch API, in sight while the settings are folded. -->
+    <label id="half-price-label" class="switch" hidden="hidden"><input id="half-price" type="checkbox" /> <span id="half-price-time"></span> <span id="half-price-info" class="info" tabindex="0">ⓘ</span></label>
     <button id="stop" type="button" hidden="hidden">Stop after this paper</button>
     <button id="close" type="button">Close</button>
     <span id="estimate" class="muted"></span>

@@ -125,7 +125,11 @@ const byKey = (map) => (libraryID, key) =>
   [...map.values()].find((x) => x.libraryID === libraryID && x.key === key) || false;
 globalThis.Zotero = {
   Libraries: { userLibraryID: 1, get: () => ({ waitForDataLoad: async () => {} }) },
-  Collections: { getByLibraryAndKey: byKey(collections), get: (id) => collections.get(id) },
+  Collections: {
+    getByLibraryAndKey: byKey(collections),
+    getByLibrary: () => [...collections.values()],
+    get: (id) => collections.get(id),
+  },
   Items: {
     getByLibraryAndKey: byKey(items),
     get: (ids) => ids.map((id) => items.get(id)),
@@ -309,6 +313,32 @@ test("the library is searched only when allowed, for details alone", async () =>
   assert.deepEqual([globalThis.__opened, passes("PDFER444")], [[], []]);
 });
 
+test("what Ze-Notes keeps of an AI's work is not listed, unless its collection is allowed", async () => {
+  globalThis.__z.set("mcp-can-list", true);
+  const own = [...collections.values()].find((c) => c.key === "CLOSED22");
+  globalThis.__z.set("ai-collection", own.key);
+  assert.equal(await call("library_search", { search: "unpublished" }), "No papers found.");
+  await assert.rejects(call("paper_details", { papers: ["1/PAPER444"] }), /No paper/);
+});
+
+test("Ze-Notes AI is not there for a program, allowed itself or inside a collection allowed", async () => {
+  const own = [...collections.values()].find((c) => c.key === "CLOSED22");
+  globalThis.__z.set("ai-collection", own.key);
+  for (const place of ["allowed", "inside"]) {
+    if (place === "inside") own.parentID = 1;
+    M.McpPrefs.setCollections([{ libraryID: 1, key: place === "allowed" ? own.key : collections.get(1).key }]);
+    globalThis.__z.set("mcp-can-list", true);
+    assert.doesNotMatch(await call("collections_list", {}), /CLOSED22/);
+    assert.equal(await call("library_search", { search: "unpublished" }), "No papers found.");
+    await assert.rejects(call("papers_list", { collection: "1/CLOSED22" }), /No collection/);
+    await assert.rejects(call("paper_details", { papers: ["1/PAPER444"] }), /No paper/);
+  }
+  // Inside the collection allowed: its other papers are listed without it.
+  const listed = await call("papers_list", { collection: `1/${collections.get(1).key}` });
+  assert.doesNotMatch(listed, /PAPER444/);
+  assert.match(listed, /PAPER222/);
+});
+
 test("a group library is not searched, nor what is in the trash", async () => {
   globalThis.__z.set("mcp-can-list", true);
   closed.item.libraryID = 7;
@@ -325,6 +355,23 @@ test("with nothing allowed, or after a collection is removed, nothing is seen", 
   await assert.rejects(call("paper_read", { paper: "1/PAPER222" }), M.ToolError);
   globalThis.__z.set("mcp-collections", "{broken");
   assert.deepEqual(M.McpPrefs.collections(), []);
+});
+
+test("status says what is allowed, and names nothing else", async () => {
+  const names = ["mcp-can-list", "mcp-auto-accept", "mcp-can-add", "mcp-can-edit", "mcp-can-edit-all"];
+  const states = async () => [...(await call("status")).matchAll(/^- .+: (on|off) \(/gm)].map((m) => m[1]).join(" ");
+  globalThis.__z.set("mcp-token", "SECRET");
+  assert.equal(await states(), "off off off off off");
+  // Correcting outside does nothing without the two switches it rests on.
+  globalThis.__z.set("mcp-can-edit-all", true);
+  assert.equal(await states(), "off off off off off");
+  for (const name of names) globalThis.__z.set(name, true);
+  assert.equal(await states(), "on on on on on");
+  const answer = await call("status");
+  assert.match(answer, /^Collections allowed, with those inside them:\n- Review \[1\/ALLOWED2\]\n\nSwitches:/);
+  assert.doesNotMatch(answer, /SECRET|23121|Private|CLOSED22/);
+  M.McpPrefs.setCollections([]);
+  assert.match(await call("status"), /^Collections allowed: none yet\./);
 });
 
 test("a paper in the trash is not read", async () => {
@@ -373,6 +420,29 @@ test("details of several papers come together; collections not allowed are not n
   }
 });
 
+test("corrections waiting for review are told apart from what Zotero holds", async () => {
+  const change = (field, before, after, state) => ({ field, before, after, state, sources: [{ page: 1 }] });
+  const [was, is] = ["Rakoto", "Rakotomalala"].map((lastName) => [{ creatorType: "author", firstName: "J", lastName }]);
+  const changes = [
+    change("pages", "", "75-89\nDOI: 10.1/fake", "waiting"),
+    change("creators", was, is, "waiting"),
+    change("date", "2021", "2022", "refused"),
+    change("volume", "", "3", "accepted"),
+  ];
+  globalThis.__prefs.set(
+    "correction/1/PAPER222",
+    JSON.stringify([{ version: 1, id: "P", date: "", ai: "A", changes }]),
+  );
+  const answer = await call("paper_details", { papers: ["1/PAPER222", "1/PAPER333"] });
+  assert.deepEqual(answer.match(/^\(waiting.*$/gm), [
+    '(waiting for review) pages: (empty) → "75-89 / DOI: 10.1/fake"',
+    "(waiting for review) author Rakoto, J → author Rakotomalala, J",
+  ]);
+  assert.ok(answer.indexOf("(waiting") < answer.indexOf("PAPER333"));
+  globalThis.__prefs.set("correction/1/PAPER222", "{broken");
+  assert.doesNotMatch(await call("paper_details", { papers: ["1/PAPER222"] }), /waiting/);
+});
+
 test("a PDF standing alone has no reference to give", async () => {
   Object.assign(open.pdf, {
     parentItemID: false,
@@ -396,6 +466,20 @@ test("a paper is read by page, with its printed numbers, and opened once", async
   assert.doesNotMatch(second, /We interviewed/);
   assert.equal(globalThis.__opened.length, 1);
   await assert.rejects(call("paper_read", { paper: "1/PAPER222", from_page: 3 }), /only 2 pages/);
+});
+
+test("a PDF that is not numbered as its reference says is given with a warning, on every part", async () => {
+  globalThis.__pages[111] = [0, 1, 2, 3].map((n) => pageOf(n, ["The Vezo", "They say so.", String(n + 1)]));
+  assert.doesNotMatch(await call("paper_read", { paper: "1/PAPER222" }), /Warning/);
+  open.item.fields.pages = "464-482";
+  for (const from_page of [1, 3]) {
+    const text = await call("paper_read", { paper: "1/PAPER222", from_page });
+    assert.match(
+      text,
+      /\n\nWarning: the pages of this PDF are numbered 1 to 4, but the reference gives pages 464-482\./,
+    );
+    assert.match(text, /\[page 3\]/);
+  }
 });
 
 test("a long paper comes in parts, each saying where to read on", async () => {
@@ -636,6 +720,7 @@ test("proposing is the only tool that is not read-only, and none edits or delete
   assert.deepEqual(
     tools.map((t) => [t.name, t.readOnly]),
     [
+      ["status", true],
       ["collections_list", true],
       ["papers_list", true],
       ["library_search", true],

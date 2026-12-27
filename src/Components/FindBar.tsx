@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { FaAngleUp, FaAngleDown } from "react-icons/fa6";
 import styles from "./FindBar.module.css";
 import { emitter } from "./EventEmitter";
+import Shortcut from "../Core/Shortcut";
 
 interface FindBarProps<TProps> {
   win: Window;
@@ -19,8 +20,10 @@ const FindBar = ({ win, init }: FindBarProps<any>) => {
   const [finderIsVisible, setFinderIsVisible] = useState(false);
 
   useEffect(() => {
-    const handleToggleFinder = (visibility: boolean) => {
-      setFinderIsVisible(visibility);
+    // Every table hears it: only the one whose page is told shows its bar.
+    const page = win.document;
+    const handleToggleFinder = (visibility: boolean, target: Document) => {
+      if (target === page) setFinderIsVisible(visibility);
     };
 
     // Listen for the toggleFinder event
@@ -29,7 +32,7 @@ const FindBar = ({ win, init }: FindBarProps<any>) => {
     return () => {
       emitter.removeListener("toggleFinder", handleToggleFinder);
     };
-  }, []);
+  }, [win]);
 
   const focusInput = () => {
     if (finderIsVisible) {
@@ -47,12 +50,17 @@ const FindBar = ({ win, init }: FindBarProps<any>) => {
       } else {
         win.find(searchText, false, true);
       }
+      // Searching moves the focus, at times to the first button of the page: the next Enter would press that one.
+      const button = direction === "down" ? findNextRef : findPreviousRef;
+      button.current?.focus({ preventScroll: true });
     }
   };
 
   useEffect(() => {
+    // Its own page: the global `document` is that of the last table opened.
+    const page = win.document;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey && event.key === "f") {
+      if (Shortcut.ispressed(event) && event.key === "f") {
         event.preventDefault();
         setFinderIsVisible(true);
         focusInput();
@@ -70,11 +78,11 @@ const FindBar = ({ win, init }: FindBarProps<any>) => {
         findNextRef.current?.click();
       }
     };
-    document.addEventListener("keydown", handleKeyDown);
+    page.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("keydown", handleKeyDown);
+      page.removeEventListener("keydown", handleKeyDown);
     };
-  }, []);
+  }, [win]);
 
   useEffect(() => {
     focusInput();
@@ -84,9 +92,10 @@ const FindBar = ({ win, init }: FindBarProps<any>) => {
     const handleInputKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Enter" && searchText) {
         event.preventDefault();
-        handleSearch("down");
         inputRef.current?.blur();
         findNextRef.current?.focus();
+        // From the field itself nothing would be found.
+        handleSearch("down");
       }
     };
     inputRef.current?.addEventListener("keydown", handleInputKeyDown);
@@ -97,18 +106,19 @@ const FindBar = ({ win, init }: FindBarProps<any>) => {
 
   // Handle clicking outside the findbar to hide it
   useEffect(() => {
+    const page = win.document;
     const handleClickOutside = (event: MouseEvent) => {
       if (findbarRef.current && !findbarRef.current.contains(event.target as Node)) {
         setFinderIsVisible(false);
       }
     };
 
-    document.addEventListener("click", handleClickOutside);
+    page.addEventListener("click", handleClickOutside);
 
     return () => {
-      document.removeEventListener("click", handleClickOutside);
+      page.removeEventListener("click", handleClickOutside);
     };
-  }, []);
+  }, [win]);
 
   return (
     <>

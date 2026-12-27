@@ -1,7 +1,9 @@
 import Actions from "../../Core/Actions";
 import CustomAiMenu from "./CustomAiMenu";
 import MenuUtils from "./MenuUtils";
+import { keyOfItem } from "../Chat/selection";
 import AiMenu from "./AiMenu";
+import AskAiMenu from "./AskAiMenu";
 import TranslationMenu from "./TranslationMenu";
 import { FaPencil, FaRegTrashCan, FaNoteSticky } from "react-icons/fa6";
 
@@ -45,6 +47,8 @@ const NoteTextMenu = {
       { key: "note", label: "Note", data: translationdata },
       { key: "notepart", label: "Note part", data: translationdata },
     ]);
+
+    AskAiMenu.inside(context, event, "note", keyOfItem(item.noteid));
 
     // AI providers
     AiMenu.insertprompts(

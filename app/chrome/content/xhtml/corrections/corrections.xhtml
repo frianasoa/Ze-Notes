@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<!-- Accepting, refusing and undoing the corrections proposed for references (see src/Core/Corrections/window.ts). -->
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+  <title>Corrections · Ze-Notes</title>
+  <link rel="icon" href="chrome://zenotes/content/icons/icon.png" />
+  <link rel="stylesheet" href="chrome://zenotes/content/xhtml/reading/reading.css" />
+  <link rel="stylesheet" href="chrome://zenotes/content/xhtml/corrections/corrections.css" />
+</head>
+<body>
+  <header class="brand">
+    <img src="chrome://zenotes/content/icons/icon64.png" alt="" width="32" height="32" />
+    <div>
+      <p class="product">Ze-Notes</p>
+      <h1>Corrections</h1>
+    </div>
+  </header>
+
+  <h2 id="waiting-title" title="Proposed by AI programs. A reference is changed only when you accept.">Waiting <span class="info">ⓘ</span></h2>
+  <div id="waiting"></div>
+
+  <details id="done-box" class="accordion" hidden="hidden">
+    <summary><span class="label">Done</span> <span id="done-count" class="muted"></span></summary>
+    <div id="done"></div>
+  </details>
+
+  <footer>
+    <button id="accept-all" type="button" class="primary" title="Those changed since, and fields with two proposals, are left for you to look at.">Accept all</button>
+    <button id="again" type="button">Look again</button>
+    <span id="status" role="status"></span>
+    <button id="close" type="button">Close</button>
+  </footer>
+  <script src="chrome://zenotes/content/xhtml/corrections/corrections.js"></script>
+</body>
+</html>

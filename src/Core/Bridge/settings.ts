@@ -27,6 +27,7 @@
  * as `ifRev` to be told (409) rather than silently overwrite a change made in Ze-Notes since
  * it last read.
  */
+import Columns from "../Columns";
 import Crypto from "../Crypto";
 import Prefs from "../Prefs";
 import TablePrefs from "../TablePrefs";
@@ -289,6 +290,11 @@ export async function readSettings(collection: any): Promise<SettingsReply> {
 
   const storedFilter = String(raw["data-filter"] ?? "all").toLowerCase();
 
+  // Nothing chosen: what the table hides then, so that hiding one more does not bring the others back.
+  const hidden = raw["hide-key"] === null ? await Columns.hidden(collectionID) : parseJson(raw["hide-key"], []);
+  const order =
+    raw["column-sort-key"] === null ? await Columns.order(collectionID) : parseJson(raw["column-sort-key"], []);
+
   return {
     collection: {
       key: collection.key,
@@ -299,9 +305,9 @@ export async function readSettings(collection: any): Promise<SettingsReply> {
     untaggedLabel: untagged,
     rev: revisionOf(raw as Record<string, unknown>, widthsRaw),
     display: {
-      hiddenColumns: asStrings(parseJson(raw["hide-key"], [])).map((l) => toTag(l, untagged)),
+      hiddenColumns: asStrings(hidden).map((l) => toTag(l, untagged)),
       hiddenRows,
-      columnOrder: asStrings(parseJson(raw["column-sort-key"], [])).map((l) => toTag(l, untagged)),
+      columnOrder: asStrings(order).map((l) => toTag(l, untagged)),
       sort,
       columnColors: toTagMap(asRecord(parseJson(raw["column-bgcolor"], {})), untagged),
       columnTextColors: toTagMap(asRecord(parseJson(raw["column-fgcolor"], {})), untagged),
@@ -343,6 +349,7 @@ export async function writeSettings(
   };
 
   if (patch.hiddenColumns) {
+    await Columns.keeporder(collectionID);
     await set("hide-key", [...new Set(patch.hiddenColumns.map((t) => toLabel(t, untagged)))]);
   }
 

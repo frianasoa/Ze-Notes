@@ -1,5 +1,6 @@
 import { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun } from "docx";
 import JSZip from "jszip";
+import he from "he";
 import Html2Docx from "./Html2Docx";
 import Format from "../Format";
 import Utils from "../Utils";
@@ -119,11 +120,14 @@ const YDocx = {
     return letters;
   },
 
-  /** Inserts a disambiguation letter before the name's closing "(Year)" paren, e.g. "Smith (2024)" -> "Smith (2024a)" */
+  /**
+   * Inserts a disambiguation letter before the name's closing "(Year)" paren, e.g. "Smith (2024)" -> "Smith (2024a)",
+   * or "Smith (in press)" -> "Smith (in press-a)"
+   */
   insertsuffix(name: string, suffix: string): string {
     const idx = name.lastIndexOf(")");
     if (idx !== -1) {
-      return name.slice(0, idx) + suffix + name.slice(idx);
+      return name.slice(0, idx) + (/\d$/.test(name.slice(0, idx)) ? "" : "-") + suffix + name.slice(idx);
     }
     return name + suffix;
   },
@@ -163,7 +167,8 @@ const YDocx = {
   basenamefor(item: _ZoteroTypes.Items | null, rowindex: number): string {
     if (item) {
       try {
-        return this.sanitizeFilename(Format.source(item));
+        // The source is HTML: "&" is written "&amp;" in it
+        return this.sanitizeFilename(he.decode(Format.source(item)));
       } catch (error) {
         Zotero.log("YDocx: failed to format source for row " + rowindex + ": " + error);
       }

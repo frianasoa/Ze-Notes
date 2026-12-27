@@ -1,5 +1,6 @@
 import SubMenu from "./SubMenu";
 import Prefs from "../../Core/Prefs";
+import { useTableWindow } from "../DataContext";
 import React, { useState, useLayoutEffect, useRef } from "react";
 import ReactDOM from "react-dom";
 import styles from "./Menu.module.css";
@@ -52,7 +53,7 @@ const MenuItem: React.FC<MenuItemProps> = ({
   const menuItemRef = useRef<HTMLLIElement | null>(null);
 
   // Handle submenu position adjustment when hovering over the menu item
-  const windowWidth = window.innerWidth;
+  const windowWidth = useTableWindow().innerWidth;
 
   // default color
   if (!data.iconColor) {

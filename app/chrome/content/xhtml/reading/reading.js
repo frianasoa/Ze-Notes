@@ -1,4 +1,4 @@
-// The reading pass's window — AI zone (see src/Core/Extensions.ts and src/Core/Reading/).
+// The reading pass's window (see src/Core/Extensions.ts and src/Core/Reading/).
 //
 // It holds no logic of its own: the controller from `src/Core/Reading/index.ts` reads the PDF,
 // asks the AI, checks the quotes, keeps every pass, and saves, edits and deletes highlights. This
@@ -41,9 +41,11 @@
   const commentInputs = { language: $("language"), paraphrase: $("paraphrase"), translation: $("translation") };
   // Thinking, for Claude only: hidden until Claude is the AI chosen.
   const claude = window.ZeReading.mountClaude(
-    { box: $("claude-box"), thinking: $("thinking"), hint: $("claude-hint"), hintToggle: $("claude-hint-toggle") },
+    { box: $("claude-box"), thinking: $("thinking") },
     io.defaults,
   );
+  window.ZeReading.mountHints();
+  const { when } = window.ZeReading;
 
   function el(tag, props, children) {
     const node = document.createElement(tag);
@@ -84,6 +86,15 @@
   let provider = null;
   /** The AIs offered, as the controller gave them, to put a saved set's AI back. */
   let usableAis = [];
+  const aiChosen = window.ZeReading.mountAiChosen(io, $("ai-gone"));
+  /** Shows the AI chosen; when it is not offered none is selected, and Read waits for a choice. */
+  function showAi() {
+    const missing = aiChosen.missing(usableAis);
+    if (provider) provider.setValue(missing ? "" : aiChosen.id());
+    $("run").disabled = running || !provider || missing;
+    claude.show(isClaude());
+    updateSettingsLine();
+  }
   function loadProviders() {
     if (running) return Promise.resolve();
     return io
@@ -93,26 +104,27 @@
         const none = usable.length === 0;
         $("no-provider").hidden = !none;
         $("provider-box").hidden = none;
-        $("run").disabled = none;
         provider = none
           ? null
           : radios(
               "provider",
               usable.map((p) => ({ value: p.id, label: p.label, detail: p.detail })),
-              provider ? provider.value() : io.defaults.provider,
+              aiChosen.id(),
             );
         $("provider").replaceChildren(...(provider ? [provider.box] : []));
-        if (provider) provider.onChange(updateSettingsLine);
-        claude.show(isClaude());
-        updateSettingsLine();
+        // Never chosen before: the first of the list.
+        if (provider && !aiChosen.id()) aiChosen.set(provider.value());
+        showAi();
         $("not-usable").hidden = none || notUsable.length === 0;
-        $("not-usable-list").textContent = `Not set up: ${notUsable.map((n) => `${n.label} (${n.why})`).join(", ")}. `;
+        $("not-usable-list").textContent = `Not set up: ${notUsable.map((n) => n.label).join(", ")} `;
+        $("not-usable-list").title = notUsable.map((n) => `${n.label}: ${n.why}`).join("\n");
         restoreLastUsed();
       })
       .catch((e) => {
         // Said, never left blank: an empty AI section with nothing to press is no answer.
         $("no-provider").hidden = false;
         $("provider-box").hidden = true;
+        provider = null;
         $("run").disabled = true;
         $("status").textContent = `The list of AIs could not be read: ${reason(e)}`;
       });
@@ -147,17 +159,16 @@
       };
     },
     set(settings) {
-      window.ZeReading.applySettings(settings, {
+      const note = window.ZeReading.applySettings(settings, {
         columns,
         instructionInput: $("instruction"),
         comment: commentInputs,
-        provider,
+        aiChosen,
         usable: usableAis,
-        say,
         claude,
       });
-      claude.show(isClaude());
-      updateSettingsLine();
+      showAi();
+      return note;
     },
   };
   const presets = window.ZeReading.mountPresets(io, {
@@ -191,10 +202,10 @@
   function updateSettingsLine() {
     const f = form.get();
     $("settings-summary").textContent = window.ZeReading.settingsLine({
-      aiLabel: f.ai,
+      aiLabel: f.ai || ($("ai-gone").hidden ? "" : "no AI chosen"),
       columns: f.columns.join(", "),
       comment: f.comment,
-      extras: window.ZeReading.claudeExtras(isClaude(), claude, false),
+      extras: window.ZeReading.claudeExtras(isClaude(), claude, 0),
     });
   }
   columns.onChange(updateSettingsLine);
@@ -203,8 +214,8 @@
     $(id).addEventListener("change", updateSettingsLine);
   }
   $("provider").addEventListener("change", () => {
-    claude.show(isClaude());
-    updateSettingsLine();
+    aiChosen.set(provider.value());
+    showAi();
   });
   claude.onChange(updateSettingsLine);
 
@@ -213,7 +224,7 @@
   const windowMode = radios(
     "window-mode",
     [
-      { value: "front", label: "In front of Zotero (recommended)" },
+      { value: "front", label: "In front of Zotero" },
       { value: "normal", label: "Separate window" },
     ],
     io.windowMode,
@@ -266,7 +277,7 @@
         el("label", {}, [
           input,
           el("span", {}, [
-            el("span", { textContent: `${new Date(p.date).toLocaleString()} · ${p.ai}` }),
+            el("span", { textContent: `${when(p.date)} · ${p.ai}` }),
             el("span", {
               className: "title",
               textContent: `${p.columns.join(", ")} · ${p.found} found, ${p.saved} saved · ${p.instruction}`,
@@ -286,19 +297,18 @@
    * which is asked apart, so a highlight is never lost by answering the first question.
    */
   async function deletePass(p) {
-    const when = new Date(p.date).toLocaleString();
-    if (!window.confirm(`Delete the pass of ${when} (${p.ai})? Its ${plural(p.found, "proposal")} will be forgotten.`)) return;
+    if (!window.confirm(`Delete the pass of ${when(p.date)}, with its ${plural(p.found, "proposal")}?`)) return;
     const withHighlights =
       p.saved > 0 &&
       window.confirm(
-        `It saved ${plural(p.saved, "highlight")} in Zotero. Delete those from the PDF too?\n\nOK deletes them; Cancel keeps them in the PDF.`,
+        `Delete its ${plural(p.saved, "highlight")} from the PDF too?\n\nCancel keeps them.`,
       );
     try {
       const deleted = await io.deletePass(p.id, withHighlights);
       if (pass && pass.id === p.id) pass = null;
       $("result").textContent = withHighlights
         ? `Pass deleted, with ${plural(deleted, "highlight")}.`
-        : "Pass deleted. Its saved highlights stay in Zotero.";
+        : "Pass deleted.";
       await loadPasses();
     } catch (e) {
       $("result").textContent = `Not deleted: ${reason(e)}`;
@@ -387,9 +397,9 @@
     r.remove.hidden = !(r.saved && editing);
     r.update.disabled = r.column.value() === r.savedColumn && r.comment.value.trim() === r.savedComment;
     r.state.textContent = r.saved
-      ? "Saved in Zotero"
+      ? "Saved"
       : r.deleted
-        ? "Deleted from the PDF: tick it to add it again"
+        ? "Deleted (tick to add again)"
         : "";
   }
 
@@ -407,8 +417,8 @@
       const quote = el("blockquote", { textContent: `“${item.found.located.text}”` });
       const state = el("span", { className: "muted state" });
       const goTo = el("button", { type: "button", textContent: "Go to" });
-      const update = el("button", { type: "button", textContent: "Update in Zotero" });
-      const remove = el("button", { type: "button", textContent: "Delete from PDF" });
+      const update = el("button", { type: "button", textContent: "Update" });
+      const remove = el("button", { type: "button", textContent: "Delete" });
       const actions = el("div", { className: "item-actions" }, [goTo, update, remove]);
       goTo.addEventListener("click", () => {
         io.goTo(pass.id, index).catch((e) => {
@@ -463,11 +473,10 @@
     });
 
     const n = opened.items.length;
-    $("run-info").textContent = `Pass of ${new Date(opened.date).toLocaleString()} with ${opened.ai}.`;
     $("summary").textContent =
       n === 0
-        ? "Nothing to highlight: no passage proposed by the AI was found in the PDF."
-        : `${plural(n, "passage")} found in the PDF.`;
+        ? "No passage found"
+        : `${plural(n, "passage")} found`;
     showSettings(opened.settings);
 
     $("missing").replaceChildren();
@@ -475,7 +484,7 @@
       $("missing").append(el("li", { textContent: `“${m.quote}” (${m.column || "no column"})` }));
     }
     $("missing-box").hidden = opened.missing.length === 0;
-    $("missing-summary").textContent = `${opened.missing.length} not found in the PDF, not saved`;
+    $("missing-summary").textContent = `${opened.missing.length} not in the PDF`;
     $("problems").replaceChildren(...opened.problems.map((p) => el("li", { textContent: p })));
     $("problems-box").hidden = opened.problems.length === 0;
 
@@ -498,7 +507,7 @@
           : "summary only (recorded before comments had options)",
       ],
       ...(s.thinking ? [["Thinking", `${s.thinking === "default" ? "model's default" : s.thinking} (Claude)`]] : []),
-      ...(s.batchId ? [["Sent", `as a batch, through Claude's Batch API (${s.batchId})`]] : []),
+      ...(s.batchId ? [["Sent", `as a batch, through ${window.ZeReading.BATCH_APIS[s.aiId || "claude"] || "a batch API"} (${s.batchId})`]] : []),
       ["Prompt sent to the AI", s.systemPrompt],
       ["How it was sent", s.chunkChars ? `parts of up to ${s.chunkChars} characters, at most ${s.maxPerChunk} passages each` : "(not recorded)"],
     ];
@@ -516,10 +525,14 @@
   // A pass's settings back into the form, ready to run again, here or (saved) on any PDF.
   $("use-settings").addEventListener("click", () => {
     if (!pass) return;
-    form.set(pass.settings);
+    const note = form.set(pass.settings);
     // The form and its Read button are in the settings fold, so it opens to show them.
     $("settings-acc").open = true;
-    say("The settings of this pass are in the form above. Press Read this PDF to run them.");
+    say(`These settings are in the form. ${note}`.trim());
+    if (!$("ai-gone").hidden) {
+      $("ai-gone").scrollIntoView();
+      return;
+    }
     $("instruction").scrollIntoView({ block: "center" });
     $("instruction").focus();
   });
@@ -542,11 +555,11 @@
   function updateButtons() {
     const n = rows.filter((r) => !r.saved && r.check.checked).length;
     $("save").disabled = n === 0 || running;
-    $("save").textContent = n === 1 ? "Save 1 highlight to Zotero" : `Save ${n} highlights to Zotero`;
+    $("save").textContent = `Save ${plural(n, "highlight")}`;
     const d = rows.filter((r) => r.saved && r.check.checked).length;
     $("delete").hidden = d === 0;
     $("delete").disabled = running;
-    $("delete").textContent = d === 1 ? "Delete 1 highlight from the PDF" : `Delete ${d} highlights from the PDF`;
+    $("delete").textContent = `Delete ${plural(d, "highlight")}`;
     applyFilter();
     const shown = rows.filter((r) => !r.li.hidden && !r.check.disabled);
     const ticked = shown.filter((r) => r.check.checked).length;
@@ -569,7 +582,7 @@
     if (result.ok) {
       r.savedColumn = r.column.value();
       r.savedComment = r.comment.value.trim();
-      $("result").textContent = "Updated in Zotero.";
+      $("result").textContent = "Updated.";
       loadPasses(pass.id);
     } else {
       $("result").textContent = `Not updated: ${result.message || result.error}`;
@@ -578,7 +591,7 @@
   }
 
   function removeRow(r) {
-    if (!window.confirm("Delete this highlight from the PDF? It stays in this pass, and can be added again.")) return;
+    if (!window.confirm("Delete this highlight from the PDF? It can be added again from here.")) return;
     deleteRows([r]);
   }
 
@@ -603,7 +616,7 @@
         }
       });
       $("result").textContent =
-        `Deleted ${plural(deleted, "highlight")} from the PDF.` +
+        `Deleted ${plural(deleted, "highlight")}.` +
         (refused.length ? ` ${refused.length} not deleted: ${refused[0]}` : "");
       loadPasses(pass.id);
     } catch (e) {
@@ -618,7 +631,7 @@
     if (chosen.length === 0) return;
     const question =
       `Delete ${plural(chosen.length, "highlight")} from the PDF? ` +
-      "They stay in this pass, and can be added again.";
+      "They can be added again from here.";
     if (!window.confirm(question)) return;
     deleteRows(chosen);
   });
@@ -662,8 +675,10 @@
       $("status").textContent = `The reading pass stopped: ${reason(e)}`;
     } finally {
       running = false;
-      $("run").disabled = !provider;
+      showAi();
       updateButtons();
+      // Not looked at while reading: the AI may be gone since.
+      loadProviders();
     }
   });
 
@@ -695,7 +710,7 @@
         }
       });
       $("result").textContent =
-        `Saved ${plural(saved, "highlight")} in Zotero.` + (refused.length ? ` ${refused.length} not saved: ${refused[0]}` : "");
+        `Saved ${plural(saved, "highlight")}.` + (refused.length ? ` ${refused.length} not saved: ${refused[0]}` : "");
       loadPasses(pass.id);
     } catch (e) {
       $("result").textContent = `Nothing was saved: ${reason(e)}`;

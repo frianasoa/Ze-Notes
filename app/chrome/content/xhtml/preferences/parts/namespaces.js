@@ -35,6 +35,13 @@ window.ZeNotes_Namespaces = {
     return [...columns.slice(0, NAMESPACE_COLUMNS_SHOWN), ...(rest > 0 ? [`… and ${rest} more`] : [])].join("\n");
   },
 
+  /** Tags that differ by a space only: two columns with the same title, which looks like a fault. */
+  twice(lists) {
+    const lines = lists.map((tags) => tags.map((tag) => `“${tag}”`).join(" and "));
+    const title = `${lines.join("\n")}\nThe space makes them two columns with the same title. To have one, rename one of the tags in Zotero, in the list at the bottom left.`;
+    return this.el("span", { className: "ns-info ns-twice", title, textContent: "⚠ same column twice ⓘ" });
+  },
+
   async draw() {
     const { Namespaces } = Zotero.AppBase.Engine.Core.Extensions;
     const { el } = this;
@@ -45,11 +52,12 @@ window.ZeNotes_Namespaces = {
       return;
     }
     list.replaceChildren(
-      ...found.map(({ name, columns, ticked }) => {
+      ...found.map(({ name, columns, twice, ticked }) => {
         const box = el("input", { type: "checkbox", checked: ticked });
         const info = el("span", { className: "ns-info ns-columns", title: this.columnsOf(columns) }, [this.icon()]);
         const edit = el("button", { textContent: "✎", title: "Rename", className: "ns-rename", hidden: !ticked });
         const item = el("li", {}, [el("label", {}, [box, el("span", { textContent: name })]), info, edit]);
+        if (twice.length) item.append(this.twice(twice));
         box.addEventListener("change", () => {
           Namespaces.tick(name, box.checked);
           edit.hidden = !box.checked;

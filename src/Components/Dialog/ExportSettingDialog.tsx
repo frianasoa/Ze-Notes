@@ -3,6 +3,16 @@ import Prefs from "../../Core/Prefs";
 import { FaCheckDouble } from "react-icons/fa6";
 import Tabs from "../Tabs/Tabs";
 import Form from "./Form";
+import ExportKinds from "./ExportKinds";
+import { chosenfirst } from "../../Core/Exporter/kinds";
+import PromptFormat from "../../Core/Exporter/PromptFormat";
+import { CHECK_ALL, allchecked, firstparts } from "./parts";
+
+/** Whether the options of this group change something in this kind of file. */
+const isfor = (group: string, kind: string) => {
+  if (group.startsWith("One Word file per paper")) return kind === "zip";
+  return group !== "Output" || !["docx", "zip"].includes(kind);
+};
 
 interface ExportSettingDialogProps {
   datasettings: Record<string, any>;
@@ -18,6 +28,7 @@ const ExportSettingDialog: React.FC<ExportSettingDialogProps> = ({
   collectionid,
 }) => {
   const [formState, setFormState] = useState<Record<string, string>>({});
+  const [kind, setKind] = useState(chosenfirst()[0].ending);
   const [isLoading, setIsLoading] = useState(true); // To handle async loading
 
   // Load saved state asynchronously when the component mounts
@@ -38,9 +49,10 @@ const ExportSettingDialog: React.FC<ExportSettingDialogProps> = ({
       // the last save), then layer the user's saved choices on top so their picks still win.
       const defaultState = { ...buildDefaults(datasettings), ...buildDefaults(tablesettings) };
       const savedState = await Prefs.get("export-fields/" + collectionid, null); // Fetch saved data
-      const savedFields = savedState ? JSON.parse(savedState) : {};
+      const savedFields = PromptFormat.choices(savedState);
 
-      setFormState({ ...defaultState, ...savedFields });
+      setFormState({ ...defaultState, ...savedFields, ...firstparts(savedFields, defaultState) });
+      setKind(chosenfirst(savedFields.filetype)[0].ending);
       setIsLoading(false); // Loading complete
     };
 
@@ -50,13 +62,14 @@ const ExportSettingDialog: React.FC<ExportSettingDialogProps> = ({
   // Save updated formState asynchronously whenever it changes
   useEffect(() => {
     if (!isLoading) {
+      const choices = { ...formState, filetype: kind };
       const saveFormState = async () => {
-        await Prefs.set("export-fields/" + collectionid, JSON.stringify(formState));
+        await Prefs.set("export-fields/" + collectionid, JSON.stringify(choices));
       };
       saveFormState();
-      onUpdate(formState); // Notify parent about the update
+      onUpdate(choices); // Notify parent about the update
     }
-  }, [formState, isLoading]);
+  }, [formState, isLoading, kind]);
 
   const checkAll = (isChecked: boolean) => {
     const updatedState = Object.values(datasettings).reduce(
@@ -83,10 +96,11 @@ const ExportSettingDialog: React.FC<ExportSettingDialogProps> = ({
   };
 
   const handleCheckboxChange = (key: string, checked: boolean) => {
-    setFormState((prevState) => ({
-      ...prevState,
-      [key]: checked ? "true" : "false",
-    }));
+    setFormState((prevState) => {
+      const state = { ...prevState, [key]: checked ? "true" : "false" };
+      // Stored as it is seen: it tells later that the parts were chosen, even when none is ticked
+      return { ...state, [CHECK_ALL]: String(allchecked(state, state)) };
+    });
   };
 
   if (isLoading) {
@@ -96,19 +110,21 @@ const ExportSettingDialog: React.FC<ExportSettingDialogProps> = ({
   const Table: React.FC = () => {
     return (
       <>
-        {Object.entries(tablesettings).map(([key, settings]) => (
-          <fieldset key={key}>
-            <legend>{key}</legend>
-            <table>
-              <Form
-                data={settings}
-                formState={formState}
-                handleInputChange={handleInputChange}
-                handleCheckboxChange={handleCheckboxChange}
-              />
-            </table>
-          </fieldset>
-        ))}
+        {Object.entries(tablesettings)
+          .filter(([key]) => isfor(key, kind))
+          .map(([key, settings]) => (
+            <fieldset key={key}>
+              <legend>{key}</legend>
+              <table>
+                <Form
+                  data={settings}
+                  formState={formState}
+                  handleInputChange={handleInputChange}
+                  handleCheckboxChange={handleCheckboxChange}
+                />
+              </table>
+            </fieldset>
+          ))}
       </>
     );
   };
@@ -135,7 +151,7 @@ const ExportSettingDialog: React.FC<ExportSettingDialogProps> = ({
 
   const tabs = [
     {
-      title: "Select data",
+      title: "What goes in the file",
       content: Data,
     },
     {
@@ -144,7 +160,12 @@ const ExportSettingDialog: React.FC<ExportSettingDialogProps> = ({
     },
   ];
 
-  return <Tabs tabs={tabs} />;
+  return (
+    <>
+      <ExportKinds chosen={kind} onChoose={setKind} />
+      <Tabs tabs={tabs} />
+    </>
+  );
 };
 
 export default ExportSettingDialog;

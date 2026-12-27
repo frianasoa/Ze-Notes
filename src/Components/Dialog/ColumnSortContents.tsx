@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useRef } from "react";
+import Columns from "../../Core/Columns";
 import TablePrefs from "../../Core/TablePrefs";
+import ChatInfo from "../Chat/ChatInfo";
+import { useTableWindow } from "../DataContext";
 import useColumnReorder from "./useColumnReorder";
+import useTableChanges from "./useTableChanges";
 import {
   FaAnglesDown,
   FaAnglesUp,
@@ -19,17 +23,26 @@ interface ColumnSortContentsProps {
   buttons: any;
 }
 
+const KEYS = ["hide-key", "column-sort-key", "column-bgcolor", "column-fgcolor"];
+
 const ColumnSortContents: React.FC<ColumnSortContentsProps> = ({ item, celldata, buttons }) => {
-  const save = (newColumns: zty.SortColumn[]) =>
+  const change = useTableChanges(celldata.collectionid, KEYS, "columns");
+  // In the stored order without being in this window, such as a tag no paper has any more: they stay, at the end.
+  const otherOrder = useRef<string[]>([]);
+  const storeOrder = (newColumns: zty.SortColumn[]) =>
     TablePrefs.set(
       celldata.collectionid,
       "column-sort-key",
-      JSON.stringify(newColumns.map((elt) => elt.value).filter(Boolean)),
+      JSON.stringify([...newColumns.map((elt) => elt.value).filter(Boolean), ...otherOrder.current]),
     );
+  const save = (newColumns: zty.SortColumn[]) => change(() => storeOrder(newColumns));
 
   const { columns, setColumns, dragIndex, handleMove, onDragStart, onDragOver, onDrop } = useColumnReorder(save);
+  const { document: page } = useTableWindow();
   const [reload, setReload] = useState<boolean>(true);
   const colorInputRef = useRef<HTMLInputElement | null>(null);
+  // Hidden columns that this window was not given: they stay hidden.
+  const otherHidden = useRef<string[]>([]);
 
   // The color picker input lives outside the React tree; make sure it does
   // not outlive the dialog.
@@ -45,8 +58,7 @@ const ColumnSortContents: React.FC<ColumnSortContentsProps> = ({ item, celldata,
       // Load hidden columns
       let hiddenColumns: string[] = [];
       try {
-        const hiddenStr = await TablePrefs.get(celldata.collectionid, "hide-key", "[]");
-        hiddenColumns = JSON.parse(hiddenStr);
+        hiddenColumns = await Columns.hidden(celldata.collectionid);
       } catch (e) {
         console.error("Error parsing hidden columns:", e);
       }
@@ -54,8 +66,7 @@ const ColumnSortContents: React.FC<ColumnSortContentsProps> = ({ item, celldata,
       // Load saved column order
       let savedColumns: string[] = [];
       try {
-        const saved = await TablePrefs.get(celldata.collectionid, "column-sort-key", "[]");
-        savedColumns = JSON.parse(saved);
+        savedColumns = await Columns.order(celldata.collectionid);
       } catch (e) {
         console.error("Error parsing saved columns:", e);
       }
@@ -64,7 +75,7 @@ const ColumnSortContents: React.FC<ColumnSortContentsProps> = ({ item, celldata,
       let savedColors: Record<string, string> = {};
       try {
         const colors = await TablePrefs.get(celldata.collectionid, "column-bgcolor", "{}");
-        savedColors = JSON.parse(colors);
+        savedColors = JSON.parse(colors) ?? {};
       } catch (e) {
         console.error("Error parsing saved colors:", e);
       }
@@ -73,16 +84,19 @@ const ColumnSortContents: React.FC<ColumnSortContentsProps> = ({ item, celldata,
       let savedTextColors: Record<string, string> = {};
       try {
         const textColors = await TablePrefs.get(celldata.collectionid, "column-fgcolor", "{}");
-        savedTextColors = JSON.parse(textColors);
+        savedTextColors = JSON.parse(textColors) ?? {};
       } catch (e) {
         console.error("Error parsing text colors:", e);
       }
 
       // Get headers
       const headers: string[] = item?.data?.headers || [];
+      const isTwin = (v: string) => hiddenColumns.includes(v) && (item?.data?.twins ?? []).includes(v);
+      const isLeftOut = (v: string) => isTwin(v) || (headers.length > 0 && !headers.includes(v));
 
       // Merge saved info into columns
-      const savedColumnsWithObjects = savedColumns.map((col) => ({
+      const listed = savedColumns.filter((col) => !isLeftOut(col));
+      const savedColumnsWithObjects = listed.map((col) => ({
         value: col,
         hidden: hiddenColumns.includes(col),
         bgcolor: savedColors[col] || "",
@@ -91,7 +105,7 @@ const ColumnSortContents: React.FC<ColumnSortContentsProps> = ({ item, celldata,
 
       // Add missing headers
       const missing = headers
-        .filter((v) => !savedColumns.includes(v))
+        .filter((v) => !savedColumns.includes(v) && !isLeftOut(v))
         .map((v) => ({
           value: v,
           hidden: hiddenColumns.includes(v),
@@ -99,85 +113,87 @@ const ColumnSortContents: React.FC<ColumnSortContentsProps> = ({ item, celldata,
           textcolor: savedTextColors[v] || "",
         }));
 
-      setColumns([...savedColumnsWithObjects, ...missing]);
+      const given = [...savedColumnsWithObjects, ...missing];
+      const isElsewhere = (v: string) => !given.some(({ value }) => value === v);
+      otherHidden.current = hiddenColumns.filter(isElsewhere);
+      otherOrder.current = savedColumns.filter(isElsewhere);
+      setColumns(given);
     })();
   }, [item, celldata.collectionid, reload]);
+
+  // Shown once stored; else what is stored is read again.
+  const showChange = (newColumns: zty.SortColumn[], work: () => Promise<unknown>) =>
+    change(work).then((stored) => (stored ? setColumns(newColumns) : setReload((value) => !value)));
 
   // Hide / Show
   const toggleHidden = (index: number) => {
     const newColumns = [...columns];
     newColumns[index].hidden = !newColumns[index].hidden;
 
-    const hiddenList = newColumns.filter((col) => col.hidden).map((col) => col.value);
+    const hiddenList = [...newColumns.filter((col) => col.hidden).map((col) => col.value), ...otherHidden.current];
 
-    Promise.all([
-      TablePrefs.set(
-        celldata.collectionid,
-        "column-sort-key",
-        JSON.stringify(newColumns.map((elt) => elt.value).filter(Boolean)),
-      ),
-      TablePrefs.set(celldata.collectionid, "hide-key", JSON.stringify(hiddenList)),
-    ]).then(() => setColumns(newColumns));
+    void showChange(newColumns, () =>
+      Promise.all([
+        storeOrder(newColumns),
+        TablePrefs.set(celldata.collectionid, "hide-key", JSON.stringify(hiddenList)),
+      ]),
+    );
   };
 
   // Color handling (background or text)
-  const resetColor = async (index: number) => {
+  const resetColor = (index: number) => {
     const newColumns = [...columns];
     newColumns[index].bgcolor = "";
     newColumns[index].textcolor = "";
 
-    await Promise.all([
-      TablePrefs.set(
-        celldata.collectionid,
-        "column-bgcolor",
-        JSON.stringify(Object.fromEntries(newColumns.filter((c) => c.bgcolor).map((c) => [c.value, c.bgcolor]))),
-      ),
-      TablePrefs.set(
-        celldata.collectionid,
-        "column-fgcolor",
-        JSON.stringify(Object.fromEntries(newColumns.filter((c) => c.textcolor).map((c) => [c.value, c.textcolor]))),
-      ),
-    ]);
-
-    setColumns(newColumns);
+    void showChange(newColumns, () =>
+      Promise.all([
+        TablePrefs.set(
+          celldata.collectionid,
+          "column-bgcolor",
+          JSON.stringify(Object.fromEntries(newColumns.filter((c) => c.bgcolor).map((c) => [c.value, c.bgcolor]))),
+        ),
+        TablePrefs.set(
+          celldata.collectionid,
+          "column-fgcolor",
+          JSON.stringify(Object.fromEntries(newColumns.filter((c) => c.textcolor).map((c) => [c.value, c.textcolor]))),
+        ),
+      ]),
+    );
   };
 
   const handleColor = (type: string, index: number) => {
     colorInputRef.current?.remove();
-    const colorInput = document.createElement("input");
+    const colorInput = page.createElement("input");
     colorInput.type = "color";
     colorInput.style.position = "absolute";
     colorInput.style.left = "-9999px";
 
     colorInput.value = type === "text" ? columns[index].textcolor || "#000000" : columns[index].bgcolor || "#ffffff";
 
-    colorInput.addEventListener("input", async (e: any) => {
+    colorInput.addEventListener("input", (e: any) => {
       const newColor = e.target.value;
       const newColumns = [...columns];
 
       if (type === "text") {
         newColumns[index].textcolor = newColor;
 
-        await TablePrefs.set(
-          celldata.collectionid,
-          "column-fgcolor",
-          JSON.stringify(Object.fromEntries(newColumns.filter((c) => c.textcolor).map((c) => [c.value, c.textcolor]))),
+        const colors = Object.fromEntries(newColumns.filter((c) => c.textcolor).map((c) => [c.value, c.textcolor]));
+        void showChange(newColumns, () =>
+          TablePrefs.set(celldata.collectionid, "column-fgcolor", JSON.stringify(colors)),
         );
       } else {
         newColumns[index].bgcolor = newColor;
 
-        await TablePrefs.set(
-          celldata.collectionid,
-          "column-bgcolor",
-          JSON.stringify(Object.fromEntries(newColumns.filter((c) => c.bgcolor).map((c) => [c.value, c.bgcolor]))),
+        const colors = Object.fromEntries(newColumns.filter((c) => c.bgcolor).map((c) => [c.value, c.bgcolor]));
+        void showChange(newColumns, () =>
+          TablePrefs.set(celldata.collectionid, "column-bgcolor", JSON.stringify(colors)),
         );
       }
-
-      setColumns(newColumns);
     });
 
     colorInputRef.current = colorInput;
-    document.body.appendChild(colorInput);
+    page.body.appendChild(colorInput);
     colorInput.click();
     colorInput.addEventListener("blur", () => {
       colorInput.remove();
@@ -222,7 +238,7 @@ const ColumnSortContents: React.FC<ColumnSortContentsProps> = ({ item, celldata,
                 color: column.textcolor || "inherit",
               }}
             >
-              {column.value}
+              {item?.data?.nameof?.(column.value) ?? column.value}
             </span>
 
             {/* Hide/Show */}
@@ -294,18 +310,17 @@ const ColumnSortContents: React.FC<ColumnSortContentsProps> = ({ item, celldata,
       </div>
 
       {/* Footer Buttons */}
-      <div style={{ textAlign: "right" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
         {buttons.map((btn: any, index: number) => (
           <button
             key={index}
-            onClick={() => {
-              btn.action().then(() => setReload(!reload));
-            }}
-            style={{ marginLeft: "8px" }}
+            onClick={() => void change(btn.action).then(() => setReload((value) => !value))}
+            style={btn.apart ? { marginRight: "auto" } : undefined}
           >
             {btn.label}
           </button>
         ))}
+        <ChatInfo text="The table shows your changes when this window is closed." />
       </div>
     </div>
   );

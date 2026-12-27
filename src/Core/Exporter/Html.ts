@@ -1,4 +1,7 @@
 import Config from "../../Config";
+import ColumnNames from "../ColumnNames";
+import Display from "../Display";
+import ZPrefs from "../ZPrefs";
 const beautify = require("js-beautify");
 
 import sanitizeHtml from "sanitize-html";
@@ -35,6 +38,8 @@ const Html = {
   async start(table: HTMLTableElement, filename: string, settings: Record<string, string>, toObject: boolean = false) {
     const external = settings?.createfolder === "true";
     const clonedTable = table.cloneNode(true);
+    // Word is read by people; the other files, those of the zip too, also by programs
+    ColumnNames.toexport(clonedTable as HTMLTableElement, /\.docx$/i.test(filename));
     this.addBackgroundStyles(clonedTable as HTMLTableElement);
     const rows = (clonedTable as HTMLTableElement).querySelectorAll("tbody tr");
     // rows.forEach((row: Element, key: number, parent: NodeListOf<Element>) => {
@@ -48,7 +53,7 @@ const Html = {
     this.removehidden(rows);
     this.removehidden(legends);
 
-    this.filterdata(clonedTable, settings);
+    this.filterdata(clonedTable, settings, /\.zip$/i.test(filename));
     this.format(clonedTable, settings);
 
     const files = await this.url2base64(clonedTable as HTMLTableElement, external);
@@ -115,7 +120,22 @@ const Html = {
     return clean;
   },
 
-  filterdata(table: any, settings: Record<string, string>) {
+  /**
+   * What the display hides on the screen is not in the files either: the icons, and the name of the main comment.
+   * `named`: that name stays, in the zip, whose documents are read by other programs.
+   */
+  asshown(table: HTMLElement, named: boolean) {
+    const mode = Display.mode();
+    if (mode === "boxes") return;
+    table.querySelectorAll(".main-legend").forEach((legend) => legend!.remove());
+    if (mode === "no-icons" || named) return;
+    const main = String(ZPrefs.get("main-comment-label", ""));
+    table.querySelectorAll(".sub-legend").forEach((legend) => {
+      if (legend!.textContent?.trim() === main) legend!.remove();
+    });
+  },
+
+  filterdata(table: any, settings: Record<string, string>, named = false) {
     const datasettings = Object.fromEntries(
       Object.entries(settings)
         .filter(([key, value]) => key.startsWith("display-data-") && value === "true")
@@ -133,6 +153,8 @@ const Html = {
         }
       }
     });
+
+    this.asshown(table, named);
 
     if (settings?.removetdstyle === "true") {
       table.querySelectorAll("td").forEach((element: HTMLElement) => {
@@ -188,7 +210,8 @@ const Html = {
     /** Should be at the end */
     if (settings?.removeempty === "true") {
       table.querySelectorAll("td fieldset, div").forEach((fieldset: HTMLElement) => {
-        if (!fieldset.innerText.trim()) {
+        // A picture has no text, and is not empty
+        if (!fieldset.innerText.trim() && !fieldset.querySelector("img:not(.group-icon)")) {
           fieldset.remove();
         }
       });

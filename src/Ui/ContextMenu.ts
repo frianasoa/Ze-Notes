@@ -7,14 +7,17 @@ type ItemType = {
   label: string;
   icon: string;
   command: () => void;
+  /** The id of the entry it goes before; last when there is none */
+  before?: string;
 };
 
 type ContextMenuType = {
   rootURI: string | null;
   init(config: { rootURI: string }): void;
-  additem(id: string, label: string, icon: string, command: () => void): void;
-  additems(items: ItemType[]): void;
-  addToAllWindows(callback: (win: Window) => void): void;
+  additem(id: string, label: string, icon: string, command: () => void, before?: string, only?: Window): void;
+  /** In all the main windows, or in `only`. */
+  additems(items: ItemType[], only?: Window): void;
+  addToAllWindows(callback: (win: Window) => void, only?: Window): void;
 };
 
 const ContextMenu: ContextMenuType = {
@@ -23,13 +26,13 @@ const ContextMenu: ContextMenuType = {
     this.rootURI = rootURI;
   },
 
-  additems(items: ItemType[]) {
-    for (const { id, label, icon, command } of items) {
-      this.additem(id, label, icon, command);
+  additems(items: ItemType[], only?: Window) {
+    for (const { id, label, icon, command, before } of items) {
+      this.additem(id, label, icon, command, before, only);
     }
   },
 
-  additem(id: string, label: string, icon: string, command: (o: any) => void) {
+  additem(id: string, label: string, icon: string, command: (o: any) => void, before = "", only?: Window) {
     this.addToAllWindows(function (w) {
       if (!w || !w.document) {
         return;
@@ -46,13 +49,13 @@ const ContextMenu: ContextMenuType = {
 
       const collectionMenu = document.getElementById("zotero-collectionmenu");
       if (collectionMenu) {
-        collectionMenu.appendChild(menuitem);
+        collectionMenu.insertBefore(menuitem, document.getElementById(before));
       }
-    });
+    }, only);
   },
 
-  addToAllWindows(callback: (win: Window) => void) {
-    const windows = Zotero?.getMainWindows() ?? [];
+  addToAllWindows(callback: (win: Window) => void, only?: Window) {
+    const windows = only ? [only] : (Zotero?.getMainWindows() ?? []);
     for (const win of windows) {
       if (win?.ZoteroPane) {
         callback(win);

@@ -1,20 +1,20 @@
 <html:div class="setting-part" xmlns:html="http://www.w3.org/1999/xhtml">
 <div id="mcp-settings" xmlns="http://www.w3.org/1999/xhtml">
 <style>
-  #mcp-settings td:first-child { white-space: nowrap; width: 1%; padding-right: 1em; }
   #mcp-settings .mcp-info { opacity: 0.6; cursor: help; }
   #mcp-settings input[type="checkbox"] { min-width: 0; width: auto; }
   #mcp-settings #mcp-port { min-width: 0; width: 7em; }
-  #mcp-settings .mcp-row { display: flex; gap: 0.4em; align-items: center; }
+  #mcp-settings .mcp-row { display: flex; flex-wrap: wrap; gap: 0.4em; align-items: center; }
   /* No width of their own, so a long collection name never pushes the buttons out of the pane. */
-  #mcp-settings select, #mcp-settings #mcp-command { width: 0; min-width: 0; flex: 1; }
+  #mcp-settings select, #mcp-settings #mcp-address, #mcp-settings #mcp-token { width: 0; min-width: 0; flex: 1 1 8em; }
   #mcp-settings button { white-space: nowrap; }
   #mcp-settings ul { margin: 0; padding: 0; list-style: none; }
   #mcp-settings li { display: flex; gap: 0.4em; align-items: center; padding: 0.2em 0; }
   #mcp-settings li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  #mcp-settings #mcp-reach.off td, #mcp-settings .mcp-kept.off td { opacity: 0.5; }
   #mcp-settings #mcp-status { font-weight: 600; }
 </style>
-<table class="zn-settings1">
+<table class="zn-settings1 zn-fields">
 
   <tr>
     <td>
@@ -47,7 +47,8 @@
              title="Programs can search My Library and see each paper's details, tags included, but not its PDF, notes or highlights. With “Add and organise” on, they can also put a paper in a collection allowed, where they can read it.">List whole library <span class="mcp-info">ⓘ</span></label>
     </td>
     <td>
-      <input class="zenotes-values" id="mcp-can-list" data-key="mcp-can-list" type="checkbox" />
+      <input class="zenotes-values" id="mcp-can-list" data-key="mcp-can-list" type="checkbox"
+             onchange="ZeNotes_Mcp.drawReach()" />
     </td>
   </tr>
 
@@ -74,22 +75,99 @@
   <tr>
     <td>
       <label for="mcp-can-edit"
-             title="Within the collections allowed: the fields of a reference, and its authors and editors. Done at once, over what is there; the reference is tagged “corrected by AI”.">Correct references <span class="mcp-info">ⓘ</span></label>
+             title="Within the collections allowed: programs propose corrections of a reference's fields, authors and editors, each with its source. They wait for your review; a reference corrected is tagged “corrected by AI”.">Correct references <span class="mcp-info">ⓘ</span></label>
     </td>
     <td>
-      <input class="zenotes-values" id="mcp-can-edit" data-key="mcp-can-edit" type="checkbox" />
+      <input class="zenotes-values" id="mcp-can-edit" data-key="mcp-can-edit" type="checkbox"
+             onchange="ZeNotes_Mcp.drawReach()" />
+    </td>
+  </tr>
+
+  <tr id="mcp-reach">
+    <td>
+      <label for="mcp-can-edit-all"
+             title="Corrections may be proposed for every paper of My Library, those in other collections or in none included. They wait for your review, marked as outside. Needs “Correct references” and “List whole library”.">Correct outside these collections <span class="mcp-info">ⓘ</span></label>
+    </td>
+    <td>
+      <input class="zenotes-values" id="mcp-can-edit-all" data-key="mcp-can-edit-all" type="checkbox" />
+    </td>
+  </tr>
+
+  <tr>
+    <td title="Corrections proposed by programs, to accept or refuse, and those done, to undo.">Corrections <span class="mcp-info">ⓘ</span></td>
+    <td>
+      <div class="mcp-row">
+        <span id="mcp-corrections">…</span>
+        <button onclick="ZeNotes_Mcp.review()">Review</button>
+      </div>
     </td>
   </tr>
 
   <tr>
     <td>
-      <label for="mcp-command"
-             title="Run it once in a terminal. It holds a secret token; Regenerate disconnects programs already connected.">Command for Claude Code <span class="mcp-info">ⓘ</span></label>
+      <label for="ai-keep-in-zotero"
+             title="On: each answer of “Ask AI”, as a file, and each correction you accept, with the old values and the source, is also kept as an item in the collection “Ze-Notes AI” of My Library. They sync like the rest of your library, the files by your own settings, and are left out of the tables around them. Off: only in Ze-Notes' own database, on this computer; the items already made stay.">Keep AI answers in a collection <span class="mcp-info">ⓘ</span></label>
+    </td>
+    <td>
+      <input class="zenotes-values" id="ai-keep-in-zotero" data-key="ai-keep-in-zotero" type="checkbox"
+             onchange="ZeNotes_Mcp.drawKept()" />
+    </td>
+  </tr>
+
+  <tr class="mcp-kept">
+    <td>
+      <label for="ai-attach-data"
+             title="Adds to each answer a second file with the exact text sent with its question and those before. Zotero's search “Everything” then finds the papers' words in the answers too. Off: this text stays in Ze-Notes' own database. Needs “Keep AI answers in a collection”.">Attach the data sent <span class="mcp-info">ⓘ</span></label>
+    </td>
+    <td>
+      <input class="zenotes-values" id="ai-attach-data" data-key="ai-attach-data" type="checkbox" />
+    </td>
+  </tr>
+
+  <tr class="mcp-kept">
+    <td title="Puts the answers of “Ask AI” received before in the collection too. Those that have their item already, even in the trash, are not copied again. Needs “Keep AI answers in a collection”.">Earlier answers <span class="mcp-info">ⓘ</span></td>
+    <td>
+      <button id="ai-copy-earlier" onclick="ZeNotes_Mcp.copyEarlier()">Copy earlier answers</button>
+      <div id="ai-copied" role="status"></div>
+    </td>
+  </tr>
+
+  <tr>
+    <td>
+      <label for="mcp-program"
+             title="Copies what the program needs: a command to run once, or text for its settings file. It holds the token below. If the file lists other servers already, add only the “zenotes” part. For a program that is not here, use the address and the token.">Connect a program <span class="mcp-info">ⓘ</span></label>
     </td>
     <td>
       <div class="mcp-row">
-        <input id="mcp-command" type="password" readonly="readonly" />
-        <button onclick="ZeNotes_Mcp.copy()">Copy</button>
+        <select id="mcp-program" onchange="ZeNotes_Mcp.said('')"></select>
+        <button onclick="ZeNotes_Mcp.copySetup()">Copy</button>
+      </div>
+      <div id="mcp-copied" role="status"></div>
+    </td>
+  </tr>
+
+  <tr>
+    <td>
+      <label for="mcp-address"
+             title="An MCP server of the kind “Streamable HTTP”, sometimes only “HTTP”. Only programs on this computer can reach it.">Address <span class="mcp-info">ⓘ</span></label>
+    </td>
+    <td>
+      <div class="mcp-row">
+        <input id="mcp-address" type="text" readonly="readonly" />
+        <button onclick="ZeNotes_Mcp.copyAddress()">Copy</button>
+      </div>
+    </td>
+  </tr>
+
+  <tr>
+    <td>
+      <label for="mcp-token"
+             title="Secret. A program sends it as a bearer token: the header “Authorization”, with “Bearer”, a space and the token. Regenerate disconnects programs already connected.">Token <span class="mcp-info">ⓘ</span></label>
+    </td>
+    <td>
+      <div class="mcp-row">
+        <input id="mcp-token" type="password" readonly="readonly" />
+        <button onclick="ZeNotes_Mcp.copyToken()">Copy</button>
         <button onclick="ZeNotes_Mcp.renew()">Regenerate</button>
       </div>
     </td>

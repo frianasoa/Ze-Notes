@@ -1,0 +1,31 @@
+Version 2.0.0: added Ask AI, a bar above the table and video tutorials
+
+Table:
+- Bar with Columns, Filter, Sort, Export, Reload and Settings
+- Number of papers shown, readable column names, default columns
+- Papers of My Library and groups that are in no collection are shown
+- Titles stay in sight; faster with many papers
+
+AI:
+- "Ask AI" panel, with numbered sources and answers saved as notes
+- "My AIs": one table for all the services; API keys are protected
+- Corrections proposed by programs wait for a review, with their source
+- Connection of several AI programs; optional collection "Ze-Notes AI"
+- Reading passes: what was paid for is kept when something fails
+
+Exports and sharing:
+- Word files fit the page; files look like the table on the screen
+- Dropbox: the right collection with all its PDFs, large files, names
+  with "/", sign-in kept
+
+Fixes:
+- Deleted notes go to Zotero's trash
+- Errors of the AI and translation services are told in plain words
+- Menus of the PDF reader greyed in Zotero 11
+- Menus and table lost when Zotero's window is closed and opened again
+- Mac: Cmd in the shortcuts and their labels, one format in the save window
+- Tesseract: languages found with Homebrew and MacPorts
+- Table reloaded when a note or the settings are closed with Ctrl+W
+
+Documentation:
+- Guides in English and Japanese, new pictures, links to the videos

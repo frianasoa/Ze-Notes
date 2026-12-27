@@ -1,8 +1,10 @@
 import ZPrefs from "../../Core/ZPrefs";
 import Actions from "../../Core/Actions";
 import CustomAI from "../../Core/Ai/CustomAI";
+import FileName from "../../Core/FileName";
 import MenuUtils from "./MenuUtils";
 import AiMenu from "./AiMenu";
+import AskAiMenu from "./AskAiMenu";
 import TranslationMenu from "./TranslationMenu";
 import React from "react";
 
@@ -26,6 +28,7 @@ const CellMenu = {
 
     if (context && attachments.length > 0) {
       const submenu: Record<string, any> = {};
+      const several = attachments.filter((att: any) => att.filetype).length > 1;
 
       for (const att of attachments) {
         if (!att.filetype) {
@@ -46,8 +49,10 @@ const CellMenu = {
           label = "Open Image";
         }
 
+        const name = several ? FileName.of(att) : "";
         submenu[att.key] = {
-          label: label,
+          label: name ? `${label}: ${FileName.short(name)}` : label,
+          title: name ? `${label}: ${name}` : label,
           icon: icon,
           iconColor: iconColor,
           data: att,
@@ -87,11 +92,13 @@ const CellMenu = {
         },
       };
 
+      AskAiMenu.cell(context, dataset, event);
+
       // AI providers — gated by API key; order is deterministic
       AiMenu.insertcellprompts(context, event, target, ["customai", "claude", "openai", "gemini", "deepseek"]);
 
       // Custom AI
-      CustomAI.settinglist().then((settings) => {
+      CustomAI.menulist().then((settings) => {
         if (Object.keys(settings).length > 0) {
           MenuUtils.aidata(context, target);
         }

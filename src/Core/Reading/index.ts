@@ -1,5 +1,5 @@
 /**
- * The reading pass — AI zone (see `../Extensions.ts`).
+ * The reading pass (see `../Extensions.ts`).
  *
  * In Zotero's reader, right-click a page and choose Ze-Notes › Reading pass…. A window, branded
  * Ze-Notes, asks which AI, which
@@ -14,13 +14,15 @@
  * controller passed to it.
  */
 import Config from "../../Config";
+import SettingsPage, { MY_AIS } from "../SettingsPage";
 import { createAnnotations, deleteAnnotation, editAnnotation } from "../Annotate";
 import type { EditResult, SlotResult } from "../Annotate";
-import { readingAis } from "./ai";
-import type { NotUsable, ReadingAi } from "./ai";
+import { checkUsable, readingAis, whyAbsent } from "./ai";
+import type { NotUsable, ReadingAis } from "./ai";
 import Garbage from "../Garbage";
 import MainMenu from "../../Ui/MainMenu";
 import { createXULElement } from "../../globals";
+import { withReader } from "./background";
 import { addBatchMenus, forCollection, forSelection, removeBatchMenus } from "./batch";
 import { defaultChoice, layout, namespaceForm, passChoiceOf, rememberChoice, setWindowMode, usedSettings, windowMode } from "./choice";
 import { forget, globalHistory, historyOf, recordUse } from "./history";
@@ -66,6 +68,8 @@ export interface ReadingController {
     usable: Array<{ id: string; label: string; detail: string; claude: boolean }>;
     notUsable: NotUsable[];
   }>;
+  /** Why an AI chosen before is not among them, by its id, for the person. */
+  whyAbsent(id: string): string;
   /** Ze-Notes' settings, where an API key, a model or a Custom AI is set. */
   openSettings(): void;
   /** This PDF's passes, newest first. */
@@ -110,7 +114,8 @@ function controllerFor(reader: any): ReadingController {
   const scope = `pdf:${libraryID}/${attachment.key}`;
   const parent = attachment?.parentItem;
   const pdfTitle = String(parent?.getField?.("title") || attachment?.getField?.("title") || "PDF");
-  let ais: ReadingAi[] = [];
+  /** The AIs as the window shows them. */
+  let ais: ReadingAis | null = null;
   /** The pass on screen, as last kept. */
   let current: KeptRun | null = null;
 
@@ -146,14 +151,15 @@ function controllerFor(reader: any): ReadingController {
     layout,
     async providers() {
       const found = await readingAis();
-      ais = found.usable;
+      ais = found;
       return {
         usable: found.usable.map(({ id, label, detail, claude }) => ({ id, label, detail, claude: Boolean(claude) })),
         notUsable: found.notUsable,
       };
     },
+    whyAbsent: (id) => (ais ? whyAbsent(ais, id) : ""),
     openSettings() {
-      (Zotero.Utilities as any).Internal.openPreferences(Config.id);
+      SettingsPage.open(MY_AIS);
     },
     async passes() {
       const runs = await loadRuns(libraryID, attachment.key);
@@ -176,12 +182,15 @@ function controllerFor(reader: any): ReadingController {
       return opened(run);
     },
     async run(choice, onProgress) {
-      const ai = ais.find((a) => a.id === choice.provider);
+      const ai = ais?.usable.find((a) => a.id === choice.provider);
       if (!ai) throw new Error("Choose an AI first.");
+      await checkUsable(ai.id);
       rememberChoice(choice);
       await recordUse([scope], pdfTitle, usedSettings(choice, ai, false));
       // Added by `passFor` before anything is shown, so even a window closed at once loses nothing.
-      current = await passFor(reader, ai, passChoiceOf(choice), onProgress);
+      // The window can be open before its PDF has loaded, or after its tab was closed.
+      onProgress("Opening the PDF…");
+      current = await withReader(attachment.id, (now) => passFor(now, ai, passChoiceOf(choice), onProgress));
       return opened(current);
     },
     async deletePass(id, withHighlights) {
@@ -205,9 +214,7 @@ function controllerFor(reader: any): ReadingController {
         ...run,
         // A saved highlight's column and comment are what Zotero holds; they change through
         // `edit`, so the pass never says one thing while Zotero says another.
-        items: run.items.map((item, i) =>
-          isSaved(libraryID, item.found) ? item : { ...item, ...edits[i]! },
-        ),
+        items: run.items.map((item, i) => (isSaved(libraryID, item.found) ? item : { ...item, ...edits[i]! })),
       });
     },
     colourOf,
@@ -245,7 +252,9 @@ function controllerFor(reader: any): ReadingController {
       if (result.ok) {
         await keep({
           ...run,
-          items: run.items.map((it, i) => (i === index ? { ...it, column: change.column, comment: change.comment } : it)),
+          items: run.items.map((it, i) =>
+            i === index ? { ...it, column: change.column, comment: change.comment } : it,
+          ),
         });
       }
       return result;
@@ -281,7 +290,8 @@ function controllerFor(reader: any): ReadingController {
       // `open` brings the PDF's tab forward (opening it again if it was closed) and goes there.
       await Zotero.Reader.open(attachment.id, location as any);
       // A window on its own would be left behind Zotero; one kept in front stays in sight anyway.
-      if (windowMode() === "normal") Zotero.getMainWindow().focus();
+      // Not surely on a Mac, where it may hide the PDF.
+      if (windowMode() === "normal" || Zotero.isMac) Zotero.getMainWindow().focus();
     },
     async history() {
       return { here: await historyOf(scope), anywhere: await globalHistory() };
@@ -318,15 +328,33 @@ function open(reader: any): void {
   });
 }
 
+/** How long a tab just selected may take to get its reader. */
+const READER_TIMEOUT_MS = 10000;
+
+/** A tab's reader: at once, except in a tab kept from the last session, where Zotero makes it a little later. */
+async function readerOfTab(tabID: string): Promise<any> {
+  for (const end = Date.now() + READER_TIMEOUT_MS; Date.now() < end; await Zotero.Promise.delay(100)) {
+    const reader = Zotero.Reader.getByTabID(tabID);
+    if (reader) return reader;
+  }
+  return null;
+}
+
 /**
  * Tools › Ze Notes › Reading pass…: on what is in front. The PDF of the reader tab on screen; else
  * the collections selected in the library; else the items selected there.
  */
-function openFromContext(win: any): void {
+async function openFromContext(win: any): Promise<void> {
   const tabs = win.Zotero_Tabs;
-  if (tabs?.selectedType === "reader") {
-    const reader = Zotero.Reader.getByTabID(tabs.selectedID);
-    if (reader && isPdfReader(reader)) {
+  // "reader-loading" while a tab kept from the last session is opened again.
+  if (["reader", "reader-loading"].includes(tabs?.selectedType)) {
+    const reader = await readerOfTab(tabs.selectedID);
+    if (!reader) {
+      win.alert("This tab is still opening. Choose Reading pass again in a moment.");
+      return;
+    }
+    // Told from the attachment: the PDF itself may still be loading, and Read waits for it.
+    if (reader._item.isPDFAttachment()) {
       open(reader);
       return;
     }
@@ -347,8 +375,10 @@ function addToolsMenu(): void {
     menuitem.id = TOOLS_ID;
     menuitem.setAttribute("label", "Reading pass…");
     menuitem.className = "menuitem-iconic";
-    menuitem.setAttribute("image", "chrome://zenotes/content/icons/reading-pass.png");
-    menuitem.addEventListener("command", () => openFromContext(win));
+    menuitem.setAttribute("image", "chrome://zenotes/content/icons/menu-reading.svg");
+    menuitem.addEventListener("command", () => {
+      openFromContext(win).catch((e) => (win as any).alert(`The reading pass could not be opened: ${e?.message ?? e}`));
+    });
     Garbage.collect(menuitem);
     popup.appendChild(menuitem);
   }
@@ -375,6 +405,11 @@ function onViewMenu(event: any): void {
 const Reading = {
   init(): void {
     Zotero.Reader.registerEventListener("createViewContextMenu", onViewMenu as any);
+    this.addMenus();
+  },
+
+  /** In each main window that does not have them yet. */
+  addMenus(): void {
     addBatchMenus(open);
     addToolsMenu();
   },

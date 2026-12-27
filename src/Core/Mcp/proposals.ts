@@ -1,5 +1,5 @@
 /**
- * An outside AI's quotes made into a reading pass — AI zone.
+ * An outside AI's quotes made into a reading pass.
  *
  * The program has read the paper and gives quotes, each with a column and a comment. What happens
  * next is the reading pass's own rule, through its own code: each quote is looked for word for word

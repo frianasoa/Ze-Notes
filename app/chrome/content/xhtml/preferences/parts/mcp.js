@@ -1,9 +1,10 @@
-// The settings' "AI programs (MCP)" section (parts/mcp.xhtml) — AI zone (see src/Core/Extensions.ts
+// The settings' "AI programs (MCP)" section (parts/mcp.xhtml) (see src/Core/Extensions.ts
 // and src/Core/Mcp/). The switch and the port are saved by the pane's own `.zenotes-values`
 // handler; everything here is the part that has to talk to the server.
 /* global window, document, Zotero */
 window.ZeNotes_Mcp = {
   timer: null,
+  copying: false,
 
   get mcp() {
     return Zotero.AppBase.Engine.Core.Extensions.Mcp;
@@ -11,6 +12,8 @@ window.ZeNotes_Mcp = {
 
   async init() {
     this.enableTips();
+    this.drawReach();
+    this.drawKept();
     if (!this.mcp) {
       // The pane's files are served as they are, the engine only once built.
       document.getElementById("mcp-status").textContent =
@@ -18,12 +21,16 @@ window.ZeNotes_Mcp = {
       return;
     }
     await this.drawCollections();
-    await this.drawCommand();
+    this.drawPrograms();
+    await this.drawConnection();
     this.drawStatus();
+    this.drawCorrections();
     // The status says when a program last asked something, so it is kept fresh while it is seen.
     const clock = window.setInterval(() => {
-      if (document.getElementById("mcp-status")) this.drawStatus();
-      else window.clearInterval(clock);
+      if (document.getElementById("mcp-status")) {
+        this.drawStatus();
+        this.drawCorrections();
+      } else window.clearInterval(clock);
     }, 3000);
   },
 
@@ -36,6 +43,42 @@ window.ZeNotes_Mcp = {
       document.documentElement.append(tooltip);
     }
     document.getElementById("mcp-settings").closest("groupbox").setAttribute("tooltip", "html-tooltip");
+  },
+
+  /** Greyed while it does nothing: it rests on two other switches. */
+  drawReach() {
+    const on = ["mcp-can-edit", "mcp-can-list"].every((id) => document.getElementById(id).checked);
+    document.getElementById("mcp-can-edit-all").disabled = !on;
+    document.getElementById("mcp-reach").classList.toggle("off", !on);
+  },
+
+  /** Greyed while no answer is kept, and the button while it works. */
+  drawKept() {
+    const on = document.getElementById("ai-keep-in-zotero").checked;
+    document.getElementById("ai-attach-data").disabled = !on;
+    document.getElementById("ai-copy-earlier").disabled = !on || this.copying;
+    for (const row of document.querySelectorAll("#mcp-settings .mcp-kept")) row.classList.toggle("off", !on);
+  },
+
+  async copyEarlier() {
+    const say = (text) => void (document.getElementById("ai-copied").textContent = text);
+    this.copying = true;
+    this.drawKept();
+    say("Copying\u2026");
+    try {
+      const { made, there, failed, why } = await Zotero.AppBase.Engine.Core.Chat.copyearlier((done, total) =>
+        say("Copying\u2026 " + done + " of " + total),
+      );
+      let text = made + (made === 1 ? " answer copied" : " answers copied");
+      if (there) text += ", " + there + " there already";
+      if (failed) text += ", " + failed + " not copied: " + why;
+      say(/[.!?\u2026]$/.test(text) ? text : text + ".");
+    } catch (e) {
+      Zotero.logError(e);
+      say("The answers could not be copied: " + (e.message || e));
+    }
+    this.copying = false;
+    this.drawKept();
   },
 
   async drawCollections() {
@@ -80,8 +123,43 @@ window.ZeNotes_Mcp = {
     await this.drawCollections();
   },
 
-  async drawCommand() {
-    document.getElementById("mcp-command").value = await this.mcp.command();
+  drawPrograms() {
+    const select = document.getElementById("mcp-program");
+    select.replaceChildren();
+    for (const { id, label } of this.mcp.programs()) {
+      const option = document.createElement("option");
+      option.value = id;
+      option.textContent = label;
+      select.append(option);
+    }
+  },
+
+  async drawConnection() {
+    document.getElementById("mcp-address").value = this.mcp.address();
+    document.getElementById("mcp-token").value = await this.mcp.token();
+    // What was copied before holds the old address or token.
+    this.said("");
+  },
+
+  said(text) {
+    document.getElementById("mcp-copied").textContent = text;
+  },
+
+  async drawCorrections() {
+    let text;
+    try {
+      const n = await Zotero.AppBase.Engine.Core.Extensions.Corrections.waiting();
+      text = n === 0 ? "None waiting" : n + " waiting";
+    } catch (e) {
+      Zotero.logError(e);
+      text = "Could not be read";
+    }
+    const line = document.getElementById("mcp-corrections");
+    if (line) line.textContent = text;
+  },
+
+  review() {
+    Zotero.AppBase.Engine.Core.Extensions.CorrectionsWindow.open();
   },
 
   /** Worded as the bridge's status is. */
@@ -109,18 +187,28 @@ window.ZeNotes_Mcp = {
     window.clearTimeout(this.timer);
     this.timer = window.setTimeout(async () => {
       await this.mcp.restart();
-      await this.drawCommand();
+      await this.drawConnection();
       this.drawStatus();
     }, 400);
   },
 
-  async copy() {
-    Zotero.Utilities.Internal.copyTextToClipboard(await this.mcp.command());
+  async copySetup() {
+    const { text, then } = await this.mcp.setup(document.getElementById("mcp-program").value);
+    Zotero.Utilities.Internal.copyTextToClipboard(text);
+    this.said(then);
+  },
+
+  copyAddress() {
+    Zotero.Utilities.Internal.copyTextToClipboard(this.mcp.address());
+  },
+
+  async copyToken() {
+    Zotero.Utilities.Internal.copyTextToClipboard(await this.mcp.token());
   },
 
   async renew() {
-    if (!window.confirm("Regenerate the token? Programs already connected will need the new command.")) return;
+    if (!window.confirm("Regenerate the token? Programs already connected will need the new one.")) return;
     await this.mcp.newToken();
-    await this.drawCommand();
+    await this.drawConnection();
   },
 };

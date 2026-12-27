@@ -1,8 +1,8 @@
 <html:div class="setting-part" xmlns:html="http://www.w3.org/1999/xhtml" >
-<table xmlns="http://www.w3.org/1999/xhtml">
+<table xmlns="http://www.w3.org/1999/xhtml" class="zn-fields">
 
   <tr>
-    <td>Client ID</td>
+    <td><label title="Of your own Dropbox app: the steps are in the documentation. The app has to know this address, under Redirect URIs: http://localhost:23119/zenotes/dropbox">Client ID <span style="opacity: 0.6; cursor: help">&#9432;</span></label></td>
     <td><input class="zenotes-values" data-key="dropbox-client-id" type="password" /></td>
   </tr>
   <tr>
@@ -10,7 +10,7 @@
     <td><input class="zenotes-values" data-key="dropbox-client-secret" type="password" /></td>
   </tr>
   <tr>
-    <td>Refresh token</td>
+    <td><label title="Filled in when you sign in. Without it, Dropbox asks to sign in again when the access token has expired, after a few hours.">Refresh token <span style="opacity: 0.6; cursor: help">&#9432;</span></label></td>
     <td><input class="zenotes-values" data-key="dropbox-refresh-token" type="password" /></td>
   </tr>
   <tr>
@@ -18,7 +18,7 @@
     <td><input class="zenotes-values" data-key="dropbox-access-token" type="password" /></td>
   </tr>
   <tr>
-    <td>Share settings</td>
+    <td><label title="The refresh token is not in the file, because it opens your Dropbox for good. Your co-researchers sign in once, with the account that holds the files.">Share settings <span style="opacity: 0.6; cursor: help">&#9432;</span></label></td>
     <td><button onclick="ZeNotes_Preferences.loaddropboxsettings()">Load from file ...</button> <button onclick="ZeNotes_Preferences.exportdropboxsettings()">Export to file ...</button></td>
   </tr>
 </table>

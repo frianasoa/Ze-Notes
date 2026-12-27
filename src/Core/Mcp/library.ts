@@ -1,5 +1,5 @@
 /**
- * The part of the Zotero library AI programs may see — AI zone.
+ * The part of the Zotero library AI programs may see.
  *
  * Every lookup a tool makes goes through here, and every one starts from the collections the person
  * allowed in the settings (`prefs.ts`), each with the collections inside it. Anything else is
@@ -7,8 +7,12 @@
  * whole library" on, the papers of My Library can be listed too: `listedPaperOf` gives those, for
  * their details alone, and `paperOf` stays the way to anything read in a paper or changed.
  *
+ * "Ze-Notes AI" (`../AiLibrary`) is left out wherever it is, inside a collection allowed or allowed itself:
+ * a program is not to take what an AI wrote for a source.
+ *
  * Papers and collections go out as `<library>/<key>`, so a group library's are told apart.
  */
+import AiLibrary from "../AiLibrary";
 import { fold } from "../Reading/locate";
 import { withReader } from "../Reading/background";
 import { readPages } from "../Reading/text";
@@ -45,6 +49,7 @@ export function pathOf(collection: any): string {
 
 /** True when the collection is one allowed, or lies inside one. */
 function isAllowed(collection: any): boolean {
+  if (AiLibrary.holds(collection)) return false;
   const allowed = new Set(McpPrefs.collections().map(refOf));
   for (let c = collection; c; c = c.parentID ? Zotero.Collections.get(c.parentID) : null) {
     if (c.deleted) return false;
@@ -57,7 +62,7 @@ function isAllowed(collection: any): boolean {
 export async function allowedCollections(): Promise<any[]> {
   const out = new Map<number, any>();
   const add = (collection: any): void => {
-    if (!collection || collection.deleted || out.has(collection.id)) return;
+    if (!collection || collection.deleted || out.has(collection.id) || AiLibrary.holds(collection)) return;
     out.set(collection.id, collection);
     for (const child of collection.getChildCollections(false)) add(child);
   };
@@ -87,7 +92,7 @@ export function papersOf(collection: any): any[] {
   const out = new Map<number, any>();
   const add = (c: any): void => {
     for (const item of c.getChildItems(false)) if (isPaper(item)) out.set(item.id, item);
-    for (const child of c.getChildCollections(false)) if (!child.deleted) add(child);
+    for (const child of c.getChildCollections(false)) if (!child.deleted && !AiLibrary.holds(child)) add(child);
   };
   add(collection);
   return [...out.values()].sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
@@ -106,7 +111,7 @@ export const placesOf = (item: any): string[] =>
 
 /** True when the paper's details may be given though it is in no collection allowed. */
 export const isListed = (item: any): boolean =>
-  McpPrefs.canList() && item.libraryID === (Zotero.Libraries as any).userLibraryID;
+  McpPrefs.canList() && item.libraryID === (Zotero.Libraries as any).userLibraryID && !AiLibrary.isRecord(item);
 
 /** A paper that may be read: one in a collection allowed. */
 export async function paperOf(ref: string): Promise<any> {
@@ -156,7 +161,7 @@ export async function searchLibrary(search: string): Promise<any[]> {
   await loaded(userLibraryID);
   return ((await Zotero.Items.getAll(userLibraryID, true)) as any[])
     .filter((item) => {
-      if (!isPaper(item)) return false;
+      if (!isPaper(item) || AiLibrary.isRecord(item)) return false;
       const there = searchedIn(item);
       return words.every((word) => there.includes(word));
     })

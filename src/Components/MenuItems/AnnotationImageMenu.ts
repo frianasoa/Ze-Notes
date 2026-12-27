@@ -1,19 +1,16 @@
 import Actions from "../../Core/Actions";
+import AskAiMenu from "./AskAiMenu";
 import Icons from "./Icons";
 import Tesseract from "../../Core/Ocr/Tesseract";
 import { FaT } from "react-icons/fa6";
 
 const AnnotationImageMenu = {
   show(event: React.MouseEvent<HTMLElement, MouseEvent>, context: any, item: Record<string, any>) {
-    let lang = Zotero.Prefs.get("extensions.zenotes.tesseract-language", true);
-    if (!lang) {
-      lang = "en";
-    } else {
-      lang = String(lang);
-    }
-    const language = Tesseract.langname(lang);
+    const lang = Tesseract.language();
+    const language = Tesseract.langname(lang) || lang;
 
     if (context) {
+      AskAiMenu.inside(context, event, "highlight", item.annotationkey);
       context.MenuItems.main["showannotation"] = {
         label: "Show annotation",
         icon: Icons.data["annotation"],
@@ -51,6 +48,7 @@ const AnnotationImageMenu = {
           title: "Language used: " + language,
           onClick: Actions.ocrannotation,
           data: {
+            context: context,
             attachmentid: item.attachmentid,
             annotationid: item.annotationid,
             annotationpage: item.pagelabel,
@@ -58,11 +56,6 @@ const AnnotationImageMenu = {
             annotationimage: item.image,
             annotationtext: item.text,
             service: "Tesseract",
-            callback: function (value: any) {
-              if (context) {
-                context.setTranslationDialogState?.(value);
-              }
-            },
           },
         };
       }

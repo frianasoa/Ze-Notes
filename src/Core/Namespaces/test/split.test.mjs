@@ -72,8 +72,9 @@ test("a paper with nothing in the namespaces shown is an empty row", () => {
 
 test("the prefixes to choose from come with their columns", () => {
   assert.deepEqual(prefixesIn(["K:b", "Method: interviews", "K:a", "plain", "K: a", "x:"]), [
-    { name: "K", columns: ["a", "b"] },
-    { name: "Method", columns: ["interviews"] },
+    // Two tags in Zotero, so two columns: the settings say it
+    { name: "K", columns: ["a", "b"], twice: [["K: a", "K:a"]] },
+    { name: "Method", columns: ["interviews"], twice: [] },
   ]);
 });
 

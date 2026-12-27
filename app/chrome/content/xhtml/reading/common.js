@@ -1,4 +1,4 @@
-// Shared by the reading pass's two windows — AI zone (see src/Core/Reading/presets.ts).
+// Shared by the reading pass's two windows (see src/Core/Reading/presets.ts).
 //
 // The settings to use again: the pinned sets (named, offered in every window) with Use and Unpin,
 // a way to pin the form; and the settings used before, here and anywhere, with Use, Pin and Forget.
@@ -14,11 +14,80 @@
     return node;
   }
 
+  /** An (i) with its explanation, for `mountHints` to show. */
+  const info = (text) => el("span", { className: "info", textContent: "ⓘ", title: text, tabIndex: 0 });
+
+  /** A date and its time, without the seconds. */
+  const when = (date) => new Date(date).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+
+  /** How long the mouse rests on something before its explanation shows. */
+  const HINT_DELAY = 350;
+
+  /**
+   * Shows the `title` of what the mouse is over, and of an (i) reached by the keyboard or clicked: Zotero shows none in
+   * the frame of a tab. It is taken out of `title`, so that no version of Zotero shows it a second time.
+   */
+  function mountHints() {
+    const hint = el("div", { id: "hint", hidden: true });
+    hint.setAttribute("role", "tooltip");
+    document.body.append(hint);
+    let over = null;
+    let timer = null;
+    const hide = () => {
+      window.clearTimeout(timer);
+      over = null;
+      hint.hidden = true;
+    };
+    function show(target) {
+      hint.textContent = target.dataset.hint;
+      hint.hidden = false;
+      const box = target.getBoundingClientRect();
+      const { offsetWidth, offsetHeight } = hint;
+      const below = box.bottom + 6;
+      const isLow = below + offsetHeight > window.innerHeight;
+      hint.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - offsetWidth - 8))}px`;
+      hint.style.top = `${isLow ? Math.max(8, box.top - offsetHeight - 6) : below}px`;
+    }
+    /** What has an explanation, from an event inside it. */
+    function hinted({ target }) {
+      const found = target && target.closest ? target.closest("[title], [data-hint]") : null;
+      if (!found) return null;
+      if (found.hasAttribute("title")) {
+        found.dataset.hint = found.title;
+        found.removeAttribute("title");
+        found.setAttribute("aria-description", found.dataset.hint);
+      }
+      return found.dataset.hint ? found : null;
+    }
+    const isInfo = (target) => Boolean(target) && target.classList.contains("info");
+    window.addEventListener("mouseover", (event) => {
+      const target = hinted(event);
+      if (target === over) return;
+      hide();
+      if (!target) return;
+      over = target;
+      timer = window.setTimeout(() => show(target), HINT_DELAY);
+    });
+    window.addEventListener("focusin", (event) => {
+      const target = hinted(event);
+      if (isInfo(target)) show(target);
+    });
+    window.addEventListener("click", (event) => {
+      const target = hinted(event);
+      if (!isInfo(target)) return;
+      // Inside a label or the title of a fold, which would take the click.
+      event.preventDefault();
+      show(target);
+    });
+    for (const type of ["mousedown", "keydown", "focusout", "blur", "resize"]) window.addEventListener(type, hide);
+    window.addEventListener("scroll", hide, true);
+  }
+
   /**
    * Draws the saved settings into `list` and wires `saveButton`.
    *
    * `form.get()` returns the form as `{ aiId, ai, columns, instruction }`; `form.set(settings)`
-   * puts a set into it. `say(text)` reports what happened.
+   * puts a set into it and returns what is to be said of its AI. `say(text)` reports what happened.
    */
   function mountPresets(io, { list, saveButton, form, say }) {
     async function reload() {
@@ -33,7 +102,7 @@
         list.append(
           el("li", {
             className: "muted",
-            textContent: "None yet. Pin the form's settings, or a set used before, to have it in every Reading pass window.",
+            textContent: "None yet",
           }),
         );
         return;
@@ -42,11 +111,10 @@
         const use = el("button", { type: "button", className: "link", textContent: "Use" });
         const remove = el("button", { type: "button", className: "link", textContent: "Unpin" });
         use.addEventListener("click", () => {
-          form.set(p);
-          say(`"${p.name}" is in the form.`);
+          say(`"${p.name}" is in the form. ${form.set(p)}`.trim());
         });
         remove.addEventListener("click", async () => {
-          if (!window.confirm(`Unpin "${p.name}"? It is no longer offered everywhere; passes made with it, and the lists of settings used, keep it.`)) return;
+          if (!window.confirm(`Unpin "${p.name}"?`)) return;
           await io.deletePreset(p.name);
           reload();
         });
@@ -68,7 +136,7 @@
       if (name === null) return;
       try {
         const kept = await io.savePreset({ ...settings, name });
-        say(`Pinned as "${kept.name}": it is offered in every Reading pass window.`);
+        say(`Pinned as "${kept.name}".`);
         reload();
       } catch (e) {
         say(`Not pinned: ${e && e.message ? e.message : e}`);
@@ -84,7 +152,7 @@
   function setLine(s) {
     const extras = [];
     if (s.thinking && s.thinking !== "default") extras.push(`thinking: ${s.thinking}`);
-    if (s.batchApi) extras.push(s.batchSend === "together" ? "Batch API, one batch for all" : "Batch API, one batch per paper");
+    if (s.batchApi) extras.push(s.batchSend === "together" ? "one batch for all" : "one batch per paper");
     return settingsLine({
       aiLabel: s.ai || "",
       columns: (s.columns || []).join(", "),
@@ -102,7 +170,7 @@
     function draw(list, entries, withWhere, isAnywhere) {
       list.replaceChildren();
       if (entries.length === 0) {
-        list.append(el("li", { className: "muted", textContent: isAnywhere ? "Nothing yet." : "Nothing yet: each Read adds its settings here." }));
+        list.append(el("li", { className: "muted", textContent: "None yet" }));
         return;
       }
       for (const e of entries) {
@@ -110,18 +178,17 @@
         const pinIt = el("button", { type: "button", className: "link", textContent: "Pin" });
         const drop = el("button", { type: "button", className: "link", textContent: "Forget" });
         use.addEventListener("click", () => {
-          form.set(e);
-          say(`The settings used ${new Date(e.used).toLocaleString()} are in the form.`);
+          say(`These settings are in the form. ${form.set(e)}`.trim());
         });
         pinIt.addEventListener("click", () => pin(e, (e.columns || []).join(", ")));
         drop.addEventListener("click", async () => {
           await io.forgetHistory(e, isAnywhere);
           reload();
         });
-        const when = new Date(e.used).toLocaleString();
+        const used = when(e.used);
         list.append(
           el("li", {}, [
-            el("span", { className: "preset-name", textContent: withWhere ? `${e.where} · ${when}` : when }),
+            el("span", { className: "preset-name", textContent: withWhere ? `${e.where} · ${used}` : used }),
             el("span", { className: "muted", textContent: ` ${setLine(e)} `, title: `What to look for: ${e.instruction || ""}` }),
             use,
             el("span", { textContent: " · " }),
@@ -157,11 +224,31 @@
   }
 
   /**
-   * Puts a set of settings into a window's form: the columns, the instruction, and the AI, by its
-   * id when that AI is offered here, else by its name; when neither is offered the AI is left as it
-   * is and that is said.
+   * The AI chosen, by its id ("" when none ever was), kept while it cannot be found: `notice` then
+   * says why, and the window selects no other in its place.
    */
-  function applySettings(settings, { columns, instructionInput, comment, provider, usable, say, claude }) {
+  function mountAiChosen(io, notice) {
+    let id = io.defaults.provider;
+    return {
+      id: () => id,
+      set: (value) => (id = value),
+      /** Whether it is missing from the AIs offered; the notice is shown or hidden accordingly. */
+      missing(usable) {
+        const gone = Boolean(id) && !usable.some((u) => u.id === id);
+        notice.textContent = gone ? io.whyAbsent(id) : "";
+        notice.hidden = !notice.textContent;
+        return gone;
+      },
+    };
+  }
+
+  /**
+   * Puts a set of settings into a window's form: the columns, the instruction, and the AI, by its
+   * id, chosen even when it is no longer offered: `mountAiChosen` says so. A set without the id goes
+   * by the AI's name, and leaves the AI as it is when none has it. Returns what is to be said of the
+   * AI, "" when it is offered; the window then shows the AI chosen.
+   */
+  function applySettings(settings, { columns, instructionInput, comment, aiChosen, usable, claude }) {
     columns.set(settings.columns || []);
     instructionInput.value = settings.instruction || "";
     // Claude's thinking, when the set has one; a set from another AI or from before leaves it.
@@ -174,12 +261,10 @@
       comment.paraphrase.checked = Boolean(settings.comment.paraphrase);
       comment.translation.checked = Boolean(settings.comment.translation);
     }
-    if (!provider) return;
-    const byId = usable.find((u) => u.id === settings.aiId);
-    const byName = usable.find((u) => `${u.label} (${u.detail})` === settings.ai);
-    const match = byId || byName;
-    if (match) provider.setValue(match.id);
-    else if (settings.ai) say(`${settings.ai} is not set up here; the AI was left as it was.`);
+    const match = usable.find((u) => (settings.aiId ? u.id === settings.aiId : `${u.label} (${u.detail})` === settings.ai));
+    if (match || settings.aiId) aiChosen.set(match ? match.id : settings.aiId);
+    if (match || !(settings.aiId || settings.ai)) return "";
+    return settings.aiId ? "Its AI cannot be used now." : `${settings.ai} is not set up here; the AI was left as it was.`;
   }
 
   /**
@@ -247,108 +332,57 @@
 
   // --- Claude only: thinking and the Batch API (see src/Core/Reading/claude.ts) -------------------
 
-  const THINKING_TIP = [
-    "How much Claude reasons before it answers. Offered for Claude only.",
-    "Thinking is billed as output tokens, on every part of every paper: more thinking costs more and takes longer.",
-    "It can help with a subtle instruction (gaps, contradictions, a method only described in passing); to pick out plainly stated findings it is rarely needed.",
-    "With thinking on, each request is allowed at least 8,000 (light), 16,000 (medium) or 32,000 (deep) output tokens, the thinking included, even when your maximum for Claude in Ze-Notes' settings is lower.",
-  ];
+  const THINKING_TIP =
+    "How much Claude reasons before it answers. More costs more, as output tokens, and takes longer.\n" +
+    "Default: Claude 4.6 to 4.8 do not think; Claude 5 and later choose for themselves.\n" +
+    "Light, Medium, Deep: answers may be up to 8,000, 16,000 or 32,000 tokens long, even when your limit is lower.";
 
   const THINKING_CHOICES = [
-    {
-      value: "default",
-      label: "Model's default",
-      tip: "Sends no thinking setting, as Ze-Notes always has. Claude 4.6 to 4.8 then answer without thinking; Claude 5 and later think by default at their own effort, and some cannot be told not to think.",
-    },
-    {
-      value: "light",
-      label: "Light",
-      tip: "Adaptive thinking at low effort: Claude thinks briefly, or not at all when a part is easy. The cheapest way to turn thinking on. (Models before Claude 4.6: a budget of 2,048 thinking tokens.)",
-    },
-    {
-      value: "medium",
-      label: "Medium",
-      tip: "Adaptive thinking at medium effort. (Models before Claude 4.6: a budget of 6,000 thinking tokens.)",
-    },
-    {
-      value: "deep",
-      label: "Deep",
-      tip: "Adaptive thinking at high effort: the most careful, the slowest and the costliest; the thinking can be several times longer than the answer. (Models before Claude 4.6: a budget of 16,000 thinking tokens.)",
-    },
+    { value: "default", label: "Default" },
+    { value: "light", label: "Light" },
+    { value: "medium", label: "Medium" },
+    { value: "deep", label: "Deep" },
   ];
 
-  const BATCH_TIP = [
-    "Sends the ticked papers through the AI's batch API instead of asking part by part: one batch per paper, or one for all (see below). Offered for Claude, OpenAI and Gemini; DeepSeek and Custom AIs have none here.",
-    "Half the price, with each of the three: input and output tokens both cost 50% less.",
-    "Not immediate. Claude: most batches end within an hour, all within 24 hours. OpenAI: within 24 hours. Gemini: aimed at 24 hours, expired after 48. Parts not answered in time expire.",
-    "You can close this window, or Zotero: the batch is kept. Its answers are read, checked against the PDFs and kept as passes while a Reading pass window for papers is open (from any collection), which looks every minute.",
-    "Each sending keeps its own settings (AI and model, columns, instruction, comments, thinking): changing the form, or sending another collection meanwhile, does not change a batch already sent.",
-    "Stop, while the papers are being read: with one batch for all, nothing is sent; with one batch per paper, the papers already sent stay sent. Once sent, Cancel stops the parts not yet answered; those already answered are billed and kept.",
-    "A part whose answer is cut off is asked again directly, at the usual price.",
-    "Answers are kept 29 days by Claude, 30 days by OpenAI, 6 weeks by Gemini.",
-    "A batch is limited in size: Gemini takes about 20 MB of text in one batch, so a large collection is better sent one batch per paper there.",
-  ];
+  /** `hours`: after these the service gives up. */
+  const batchTip = (hours) =>
+    `Half the price, but not at once: often within an hour, at most ${hours} hours. What is not answered by then expires.\n` +
+    "You can close this window meanwhile. The answers are read while a window such as this one is open.\n" +
+    "One batch per paper: papers finish one by one. One batch for all: all together, when the slowest is done.\n" +
+    "An answer cut off is asked again at the usual price.\n" +
+    "Open it again within 4 weeks: then the answers are deleted (Claude after 29 days, OpenAI after 30).\n" +
+    "For many papers, Gemini needs one batch per paper.";
+
+  /** Each batch API's name, by the AI's id (src/Core/Reading/batchapi.ts). */
+  const BATCH_APIS = { claude: "Claude's Batch API", openai: "OpenAI's Batch API", gemini: "Gemini's Batch Mode" };
 
   const SEND_CHOICES = [
-    {
-      value: "paper",
-      label: "One batch per paper",
-      tip: "Each paper is sent as a batch of its own as soon as it has been read, and its answers are read as soon as its batch ends: papers finish one by one, and a slow part holds back only its own paper. Same half price.",
-    },
-    {
-      value: "together",
-      label: "One batch for all",
-      tip: "Every ticked paper is read first, then all are sent as one batch. Claude gives the answers only when the whole batch has ended, so they come all together, when the slowest part is done. Same half price.",
-    },
+    { value: "paper", label: "One batch per paper" },
+    { value: "together", label: "One batch for all" },
   ];
-
-  const tipList = (lines) => el("ul", {}, lines.map((line) => el("li", { textContent: line })));
 
   /**
    * The Claude-only settings, shown while Claude is the AI chosen: thinking as radio buttons, and
-   * in the batch window the Batch API's tick box. Each says what it does and costs in a tooltip,
-   * and under "What do these mean?" for when a tooltip does not show.
+   * in the batch window the Batch API's tick box, each with an (i).
    *
-   * `parts` holds the fieldset (`box`), the radios' container (`thinking`), the explanation's box
-   * (`hint`) and its toggle (`hintToggle`), and the batch tick box and its label when there is one.
+   * `parts` holds the fieldset (`box`), the radios' container (`thinking`), and, in the batch window,
+   * the tick box and what goes with it (`batchInfo`: its (i)).
    */
   function mountClaude(parts, current) {
-    const { box, thinking, hint, hintToggle, hintBox, batchBox, batchName, batchInput, batchLabel, batchSend } = parts;
-    box.querySelector("legend").title = THINKING_TIP.join("\n\n");
+    const { box, thinking, batchBox, batchName, batchTime, batchInfo, batchInput, batchSend } = parts;
+    box.querySelector("legend").append(info(THINKING_TIP));
     const inputs = THINKING_CHOICES.map((choice) => {
       const input = el("input", { type: "radio", name: "thinking", value: choice.value, checked: choice.value === current.thinking });
-      const label = el("label", { title: choice.tip }, [input, el("span", { textContent: choice.label })]);
-      thinking.append(label);
+      thinking.append(el("label", {}, [input, el("span", { textContent: choice.label })]));
       return input;
     });
     if (!inputs.some((i) => i.checked)) inputs[0].checked = true;
-    thinking.title = THINKING_TIP.join("\n\n");
-
-    const sections = [el("p", { className: "label", textContent: "Thinking" }), tipList(THINKING_TIP)];
-    sections.push(
-      el(
-        "dl",
-        {},
-        THINKING_CHOICES.flatMap((c) => [el("dt", { textContent: c.label }), el("dd", { textContent: c.tip })]),
-      ),
-    );
-    if (batchInput) {
-      batchInput.checked = Boolean(current.batchApi);
-      batchLabel.title = BATCH_TIP.join("\n\n");
-      sections.push(el("p", { className: "label", textContent: "Batch API" }), tipList(BATCH_TIP));
-      sections.push(
-        el(
-          "dl",
-          {},
-          SEND_CHOICES.flatMap((c) => [el("dt", { textContent: c.label }), el("dd", { textContent: c.tip })]),
-        ),
-      );
-    }
+    if (batchInput) batchInput.checked = Boolean(current.batchApi);
     // One batch per paper or one for all, offered while the Batch API is ticked.
     const sendInputs = batchSend
       ? SEND_CHOICES.map((choice) => {
           const input = el("input", { type: "radio", name: "batch-send", value: choice.value, checked: choice.value === current.batchSend });
-          batchSend.append(el("label", { title: choice.tip }, [input, el("span", { textContent: choice.label })]));
+          batchSend.append(el("label", {}, [input, el("span", { textContent: choice.label })]));
           return input;
         })
       : [];
@@ -358,22 +392,18 @@
     };
     showSend();
     if (batchInput) batchInput.addEventListener("change", showSend);
-    hint.replaceChildren(...sections);
-    hintToggle.addEventListener("click", () => {
-      hint.hidden = !hint.hidden;
-      hintToggle.textContent = hint.hidden ? "What do these mean?" : "Hide the explanation";
-    });
 
     return {
       /**
        * Thinking shown for Claude only; the Batch API for an AI that has one (`apiLabel`: "Claude's
-       * Batch API"), with the explanation while either is shown.
+       * Batch API", its limit in hours: `within`).
        */
-      show(isClaude, apiLabel) {
+      show(isClaude, apiLabel, within) {
         box.hidden = !isClaude;
         if (batchBox) batchBox.hidden = !apiLabel;
         if (batchName && apiLabel) batchName.textContent = apiLabel;
-        if (hintBox) hintBox.hidden = !(isClaude || apiLabel);
+        if (batchTime && apiLabel) batchTime.textContent = `half price, within ${within} hours`;
+        if (batchInfo && apiLabel) batchInfo.title = batchTip(within);
       },
       thinking: () => (inputs.find((i) => i.checked) || inputs[0]).value,
       setThinking: (v) => inputs.forEach((i) => (i.checked = i.value === v)),
@@ -395,15 +425,15 @@
 
   /**
    * What the closed fold's line adds: Claude's thinking, and the Batch API when the AI has one
-   * (`withBatch`) and it is ticked; nothing for the defaults.
+   * (`batchHours`: its limit, 0 when it has none) and it is ticked; nothing for the defaults.
    */
-  function claudeExtras(isClaude, claude, withBatch) {
+  function claudeExtras(isClaude, claude, batchHours) {
     if (!claude) return [];
     const out = [];
     const t = claude.thinking();
     if (isClaude && t !== "default") out.push(`thinking: ${t}`);
-    if (withBatch && claude.batchApi()) {
-      out.push(`Batch API, ${claude.batchSend() === "together" ? "one batch for all" : "one batch per paper"} (half price, within 24 h)`);
+    if (batchHours && claude.batchApi()) {
+      out.push(claude.batchSend() === "together" ? "one batch for all" : "one batch per paper");
     }
     return out;
   }
@@ -422,5 +452,5 @@
     }
   }
 
-  window.ZeReading = { el, mountPresets, mountHistory, applySettings, mountColumns, commentOf, settingsLine, rememberFolds, mountClaude, claudeExtras };
+  window.ZeReading = { el, info, when, mountHints, BATCH_APIS, mountPresets, mountHistory, mountAiChosen, applySettings, mountColumns, commentOf, settingsLine, rememberFolds, mountClaude, claudeExtras };
 })();

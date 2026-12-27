@@ -1,0 +1,16 @@
+.count {
+  margin-left: 0.8em;
+  padding: 0.15em 0.7em;
+  border: 1px solid rgba(128, 128, 128, 0.6);
+  border-radius: 1em;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85em;
+  cursor: pointer;
+}
+
+.count:hover,
+.count[aria-pressed="true"] {
+  background-color: rgba(128, 128, 128, 0.2);
+}

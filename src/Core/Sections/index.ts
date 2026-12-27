@@ -8,6 +8,7 @@
  */
 import { FaCheck, FaFolderTree, FaRegSquare } from "react-icons/fa6";
 import Reload from "../Actions/Reload";
+import AiLibrary from "../AiLibrary";
 import { COLOURS } from "../Namespaces";
 import TablePrefs from "../TablePrefs";
 import ZPrefs from "../ZPrefs";
@@ -46,7 +47,9 @@ function firstLevel(collectionid: string): { name: string; collections: any[] } 
     : (parent?.getChildCollections() ?? []);
   return {
     name: parent?.name ?? "",
-    collections: [...collections].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
+    collections: collections
+      .filter((c) => !AiLibrary.holds(c) || AiLibrary.holds(parent))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
   };
 }
 

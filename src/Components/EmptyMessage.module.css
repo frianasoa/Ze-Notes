@@ -1,0 +1,12 @@
+.message {
+  margin: 0;
+  padding: 3em 1em;
+  text-align: center;
+}
+
+/* As the table's cells */
+@media (prefers-color-scheme: dark) {
+  .message {
+    color: white;
+  }
+}

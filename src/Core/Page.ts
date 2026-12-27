@@ -1,4 +1,4 @@
-import { createXULElement, Zotero_Tabs } from "../globals";
+import { createXULElement } from "../globals";
 import pkg from "../../package.json";
 import Crypto from "./Crypto";
 import Utils from "./Utils";
@@ -21,6 +21,8 @@ const Page: PageType = {
   },
 
   open(url: string, mode: string) {
+    // Asked each time: on a Mac the main window can be closed, and another opened
+    const { Zotero_Tabs } = Zotero.getMainWindow();
     const data: any = this.data();
     let title = pkg.config.name;
     const tabid = Crypto.SHA256(JSON.stringify(data));

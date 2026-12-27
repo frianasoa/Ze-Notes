@@ -1,15 +1,16 @@
 <html:div class="setting-part" xmlns:html="http://www.w3.org/1999/xhtml" >
-  <table xmlns="http://www.w3.org/1999/xhtml">
+  <table xmlns="http://www.w3.org/1999/xhtml" class="zn-fields">
     <tr>
       <td>Language</td>
       <td><select class="zenotes-values" data-key="tesseract-language"></select></td>
     </tr>
     <tr>
       <td>Executable path</td>
-      <td><input class="zenotes-values" data-key="tesseract-path" placeholder="E.g. C:\Program Files\Tesseract-OCR\tesseract.exe" /></td>
+      <td><input class="zenotes-values" data-key="tesseract-path" placeholder="E.g. C:\Program Files\Tesseract-OCR\tesseract.exe" />
+        <div id="tesseract-missing" role="status" hidden="hidden">Tesseract was not found. <a href="#" onclick="Zotero.launchURL('https://tesseract-ocr.github.io/tessdoc/Downloads.html'); return false;">Install it</a>, or give its place here.</div></td>
     </tr>
     <tr>
-      <td>Correction AI Model</td>
+      <td><label title="Optional. The text that Tesseract reads is sent to the company of this AI, which corrects it. The picture is not sent.">Correction AI Model <span style="opacity: 0.6; cursor: help">&#9432;</span></label></td>
       <td><select class="zenotes-values" data-key="tesseract-correction-ai-model"></select></td>
     </tr>
   </table>

@@ -18,6 +18,13 @@ const TablePrefs = {
     return default_value;
   },
 
+  async remove(collectionid: string, key: string): Promise<void> {
+    await Database.DB.queryAsync("DELETE FROM `tableoptions` WHERE `collectionid` = ? AND `key` = ?", [
+      collectionid,
+      key,
+    ]);
+  },
+
   async migrateone(collectionid: string, contents: string) {
     Database.create();
     let hidden = [];

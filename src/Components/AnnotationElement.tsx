@@ -6,6 +6,7 @@ import DataContext from "./DataContext";
 import { FaNoteSticky } from "react-icons/fa6";
 import AnnotationImageMenu from "./MenuItems/AnnotationImageMenu";
 import AnnotationQuoteMenu from "./MenuItems/AnnotationQuoteMenu";
+import AskAiMenu from "./MenuItems/AskAiMenu";
 import TranslationMenu from "./MenuItems/TranslationMenu";
 
 type AnnotationElementProps = {
@@ -20,12 +21,6 @@ const AnnotationElement: React.FC<AnnotationElementProps> = ({ item, dataset }) 
   const [image, setImage] = useState<string | null>(null);
 
   const context = useContext(DataContext);
-
-  const openTranslationDialog = (value: any) => {
-    if (context) {
-      context.setTranslationDialogState?.(value);
-    }
-  };
 
   const openCommonDialog = (value: any) => {
     if (context) {
@@ -54,6 +49,7 @@ const AnnotationElement: React.FC<AnnotationElementProps> = ({ item, dataset }) 
   const handleQuoteContextMenu = (event: React.MouseEvent<HTMLElement, MouseEvent>) => {
     if (context) {
       AnnotationQuoteMenu.show(context, event);
+      AskAiMenu.inside(context, event, "highlight", item.annotationkey);
 
       context.MenuItems.main["showannotation"] = {
         label: "Show annotation",
@@ -92,12 +88,12 @@ const AnnotationElement: React.FC<AnnotationElementProps> = ({ item, dataset }) 
             basedata: false,
             onClick: Actions.translateannotation,
             data: {
+              context: context,
               attachmentid: item.attachmentid,
               annotationid: item.annotationid,
               annotationpage: item.pagelabel,
               annotationkey: item.annotationkey,
               annotationtext: item.text,
-              callback: openTranslationDialog,
             },
           },
         ]);
@@ -126,19 +122,19 @@ const AnnotationElement: React.FC<AnnotationElementProps> = ({ item, dataset }) 
               style={{ border: "solid 1px red" }}
               alt={image}
             />
-          </div>
-        ) : item.text ? (
-          <div>
-            <AnnotationCommentElement item={item} dataset={dataset} />
-            <AnnotationQuoteElement onContextMenu={handleQuoteContextMenu} item={item} />
-          </div>
-        ) : item.comment ? (
-          <div>
-            <AnnotationCommentElement item={item} dataset={dataset} />
-            <AnnotationQuoteElement onContextMenu={handleQuoteContextMenu} item={item} />
+            <div
+              className="annotation-source"
+              data-page={item.pagelabel}
+              onContextMenu={handleImageAnnotationContextMenu}
+            >
+              {item.source}
+            </div>
           </div>
         ) : (
-          <div>error:{/* {JSON.stringify(item)*/}</div>
+          <div>
+            <AnnotationCommentElement item={item} dataset={dataset} />
+            <AnnotationQuoteElement onContextMenu={handleQuoteContextMenu} item={item} />
+          </div>
         )}
       </div>
     </fieldset>

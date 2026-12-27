@@ -4,16 +4,18 @@ window.ZeNotes_Preferences = {
     await this.include();
     this.inittranslationlanguage();
     await this.inittesseractlanguage();
-    await this.initopenaimodels();
-    await this.initgeminimodels();
-    await this.initdeepseekmodels();
-    await this.initclaudemodels();
     await this.initactions();
     await this.initvalues();
     // Not chosen yet: what the older settings amount to (src/Core/Display.ts)
     document.getElementById("display").value = Zotero.AppBase.Engine.Core.Display.mode();
     this.initaccordions();
-    await this.initcustomailist();
+    // My AIs: parts/my-ais.js. A failure there must not keep the settings from opening.
+    try {
+      Services.scriptloader.loadSubScript(Zotero.AppBase.rootURI + "chrome/content/xhtml/preferences/parts/my-ais.js", window);
+      await ZeNotes_MyAis.init();
+    } catch (e) {
+      Zotero.log("ZeNotes AI settings: " + e);
+    }
     await this.inittesseractcorrectionaimodel();
     await ZeNotes_Bridge.init();
     // AI programs (MCP): parts/mcp.js. A failure there must not keep the settings from opening.
@@ -30,7 +32,17 @@ window.ZeNotes_Preferences = {
     } catch (e) {
       Zotero.log("ZeNotes namespaces settings: " + e);
     }
+    // API keys: parts/keys.js, on its own for the same reason.
+    try {
+      Services.scriptloader.loadSubScript(Zotero.AppBase.rootURI + "chrome/content/xhtml/preferences/parts/keys.js", window);
+      await ZeNotes_Keys.init();
+    } catch (e) {
+      Zotero.log("ZeNotes keys settings: " + e);
+    }
     this.loaded();
+    // Opened from elsewhere for one section (src/Core/SettingsPage.ts)
+    const wanted = Zotero.AppBase.Engine.Core.SettingsPage?.take();
+    if (wanted) document.getElementById(wanted)?.scrollIntoView({ block: "start" });
   },
   
   loading()
@@ -84,31 +96,44 @@ window.ZeNotes_Preferences = {
   },
 
   
-  async validate(key, value)
-  {
-    if(key=="deepl-api-key")
-    {
-      return Zotero.AppBase.Engine.Core.Translation.DeepL.keyisvalid(value).catch(e=>{
-        if(e.status==403)
-        {
-          alert("DeepL API key is not valid!");
-        }
-        return Promise.resolve(false);
-      });
-    }
-    else if(key=="google-translate-api-key")
-    {
-      return Zotero.AppBase.Engine.Core.Translation.Google.keyisvalid(value).catch(e=>{
-        alert("Google Cloud API key is not valid!");
-        return Promise.resolve(false);
-      })
-    }
-    else
-    {
-      return true;
-    }
+  // The keys checked with their service before they are saved.
+  checkedkeys: {
+    "deepl-api-key": { name: "DeepL", check: (key) => Zotero.AppBase.Engine.Core.Translation.DeepL.checkkey(key) },
+    "google-translate-api-key": { name: "Google Translate", check: (key) => Zotero.AppBase.Engine.Core.Translation.Google.checkkey(key) },
   },
-  
+
+  // Saves a key once its service knows it. One that cannot be saved stays in the field, and the saved one is kept.
+  async savecheckedkey(target, key, value)
+  {
+    const ZPrefs = Zotero.AppBase.Engine.Core.ZPrefs;
+    const service = this.checkedkeys[key];
+    if(!value.trim())
+    {
+      ZPrefs.clear(key);
+      return;
+    }
+
+    const state = await service.check(value);
+    // Changed again meanwhile: that change is saved on its own.
+    if(target.value !== value) return;
+
+    if(state === "valid" || state === "limit")
+    {
+      await ZPrefs.setb(key, value);
+      this.validated(target);
+      if(state === "limit")
+      {
+        alert("This key is saved, but its limit at " + service.name + " is reached: it cannot translate until the limit is renewed.");
+      }
+      return;
+    }
+
+    const why = state === "refused"
+      ? service.name + " refused this key, so it is not saved."
+      : service.name + " could not be reached to check this key, so it is not saved. Try again later.";
+    alert(why + (ZPrefs.get(key) ? " The key saved before is kept." : ""));
+  },
+
   async initactions() {
     document.querySelectorAll(".zenotes-values").forEach((elt) => {
       elt.addEventListener("change", async (event) => {
@@ -123,22 +148,19 @@ window.ZeNotes_Preferences = {
           
           const key = target.dataset.key;
           const encrypt = target.type.toUpperCase() === "PASSWORD";
-          const valid = await ZeNotes_Preferences.validate(key, value);
-                    
-          if(!valid)
+          if(ZeNotes_Preferences.checkedkeys[key])
           {
-            target.value = "";
-            Zotero.AppBase.Engine.Core.ZPrefs.clear(key);
+            await ZeNotes_Preferences.savecheckedkey(target, key, value);
             return;
           }
           
           if (encrypt) {
             await Zotero.AppBase.Engine.Core.ZPrefs.setb(key, value).then(e=>{
-              ZeNotes_Preferences.validated(target, key);
+              ZeNotes_Preferences.validated(target);
             })
           } else {
             Zotero.AppBase.Engine.Core.ZPrefs.set(key, value);
-            ZeNotes_Preferences.validated(target, key);
+            ZeNotes_Preferences.validated(target);
           }
           
         } catch (error) {
@@ -157,48 +179,17 @@ window.ZeNotes_Preferences = {
     if(parseInt(elt.value) > max) elt.value = max; 
   },
   
-  validated(element, key) {
+  validated(element) {
     element.style.transition = "border-color 0.3s ease, box-shadow 0.3s ease";
     element.style.borderColor = "#90EE90";
     element.style.boxShadow = "0 0 8px #90EE90";
     
-    this.refreshai(key);
+    if(element.type === "password") window.ZeNotes_Keys?.refresh();
 
     setTimeout(() => {
         element.style.borderColor = "";
         element.style.boxShadow = "";
     }, 1400);
-  },
-
-  // An API key changed: reload what depends on it, then show the saved choice again
-  // (rebuilding a select otherwise shows its first option, which is not what is saved).
-  async refreshai(key) {
-    const modellists = {
-      "openai-api-key": ["openai-model", () => this.initopenaimodels()],
-      "gemini-api-key": ["gemini-model", () => this.initgeminimodels()],
-      "claude-api-key": ["claude-model", () => this.initclaudemodels()],
-    };
-    const aikeys = ["openai-api-key", "gemini-api-key", "deepseek-api-key", "claude-api-key"];
-
-    if(modellists[key])
-    {
-      const [modelkey, init] = modellists[key];
-      await init();
-      this.restorevalue(modelkey);
-    }
-
-    if(aikeys.includes(key))
-    {
-      await this.inittesseractcorrectionaimodel();
-    }
-  },
-
-  restorevalue(key) {
-    const elt = document.querySelector("[data-key="+key+"]");
-    if(elt)
-    {
-      elt.value = Zotero.AppBase.Engine.Core.ZPrefs.get(key);
-    }
   },
 
   // Zotero's search finds the words of a closed accordion but leaves it closed: open while they are searched
@@ -222,6 +213,12 @@ window.ZeNotes_Preferences = {
     follow();
   },
 
+  // What is used while nothing is chosen: shown as chosen, and not stored.
+  usedvalues: {
+    "translation-language": () => "en",
+    "tesseract-language": () => Zotero.AppBase.Engine.Core.Ocr.Tesseract.language(),
+  },
+
   async initvalues() {
     document.querySelectorAll(".zenotes-values").forEach(async (elt) => {
       try {
@@ -234,6 +231,7 @@ window.ZeNotes_Preferences = {
         } 
         else {
           value = Zotero.AppBase.Engine.Core.ZPrefs.get(key);
+          if (value === "" && this.usedvalues[key]) value = this.usedvalues[key]();
         }
         
         if(ischeckbox)
@@ -263,203 +261,30 @@ window.ZeNotes_Preferences = {
     }
   },
   
-  async initopenaimodels() {
-    let models = {data: []};
-    try {
-      models = await Zotero.AppBase.Engine.Core.Ai.OpenAI.models();
-      models.data = models.data
-      .filter(e => e.id.toLowerCase().includes("gpt"))
-      .filter(e => !e.id.toLowerCase().includes("audio"))
-      .sort((a, b) => (b.created || 0) - (a.created || 0));
-    }
-    catch(e)
-    {
-      let message = "Error getting models";
-      if(e.status==401)
-      {
-        message = "Unauthorized access (401)";
-      }
-      else if(e.status==404)
-      {
-        message = "API URL error (404)";
-      }
-      else if(e.statusText && e.status)
-      {
-        message = e.statusText+" ("+e.status+")";
-      }
-      else
-      {
-        message = e;
-      }
-      
-      models = {
-        data: [{
-          id: message,
-          created: 0,
-        }]
-      }
-    }
-    const div = document.querySelector("[data-key=openai-model]");
-    div.innerHTML = "";
-    if (div) {
-      for (let model of models.data) {
-        let opt = document.createElement("option");
-        opt.innerHTML = model.id;
-        opt.value = model.id;
-        div.appendChild(opt);
-      }
-    }
-  },
-  
-  async initdeepseekmodels() {
-    let models = {data: []};
-    try {
-      models = await Zotero.AppBase.Engine.Core.Ai.DeepSeek.models();
-    }
-    catch(e)
-    {
-      let message = "Error getting models";
-      if(e.status==401)
-      {
-        message = "Unauthorized access (401)";
-      }
-      else if(e.status==404)
-      {
-        message = "API URL error (404)";
-      }
-      else if(e.statusText && e.status)
-      {
-        message = e.statusText+" ("+e.status+")";
-      }
-      else
-      {
-        message = e;
-      }
-      
-      models = {
-        data: [{
-          id: message,
-          created: 0,
-        }]
-      }
-    }
-    const div = document.querySelector("[data-key=deepseek-model]");
-    div.innerHTML = "";
-    if (div) {
-      for (let model of models.data) {
-        let opt = document.createElement("option");
-        opt.innerHTML = model.id;
-        opt.value = model.id;
-        div.appendChild(opt);
-      }
-    }
-  },
-
-  async initclaudemodels() {
-    let models = {data: []};
-    try {
-      models = await Zotero.AppBase.Engine.Core.Ai.Claude.models();
-    }
-    catch(e)
-    {
-      let message = "Error getting models";
-      if(e.status==401)
-      {
-        message = "Unauthorized access (401)";
-      }
-      else if(e.status==404)
-      {
-        message = "API URL error (404)";
-      }
-      else if(e.statusText && e.status)
-      {
-        message = e.statusText+" ("+e.status+")";
-      }
-      else
-      {
-        message = e;
-      }
-
-      models = {
-        data: [{
-          id: message,
-        }]
-      }
-    }
-    const div = document.querySelector("[data-key=claude-model]");
-    div.innerHTML = "";
-    if (div) {
-      for (let model of models.data) {
-        let opt = document.createElement("option");
-        opt.innerHTML = model.id;
-        opt.value = model.id;
-        div.appendChild(opt);
-      }
-    }
-  },
-
-  async initgeminimodels() {
-    let models = {models: []};
-    try {
-      models = await Zotero.AppBase.Engine.Core.Ai.Gemini.models();
-      models.models = models.models
-      .filter(model =>
-        model.supportedGenerationMethods.includes("generateContent")
-      ).filter(model=>
-        !model.description || !model.description.includes("deprecated")
-      ).filter(model=>
-        !model.description || !model.description.toLowerCase().includes("image")
-      )
-    }
-    catch(e)
-    {
-      let message = "Error getting models";
-      if(e.status==401)
-      {
-        message = "Unauthorized access (401)";
-      }
-      else if(e.status==404)
-      {
-        message = "API URL error (404)";
-      }
-      else if(e.statusText && e.status)
-      {
-        message = e.statusText+" ("+e.status+")";
-      }
-      else
-      {
-        message = e;
-      }
-      
-      models = {
-        models: [{
-          displayName: "Error (Hover to see)",
-          name: "",
-          description: message,
-        }]
-      }
-    }
-    const div = document.querySelector("[data-key=gemini-model]");
-    div.innerHTML = "";
-    if (div) {
-      for (let model of models.models) {
-        let opt = document.createElement("option");
-        opt.innerHTML = model.displayName;
-        opt.value = model.name;
-        opt.title = model.description;
-        div.appendChild(opt);
-      }
-    }
-  },
-  
   async inittesseractlanguage() {
+    const { Tesseract } = Zotero.AppBase.Engine.Core.Ocr;
+    let languages = {};
+    let listed = false;
     try {
-      const languages = await Zotero.AppBase.Engine.Core.Ocr.Tesseract.languages();
+      languages = await Tesseract.languages();
+      listed = true;
+    } catch (error) {
+      Zotero.log("Error initializing Tesseract languages:"+error);
+    }
+    try {
+      if (Zotero.isMac) document.querySelector("[data-key=tesseract-path]").placeholder = "E.g. /opt/homebrew/bin/tesseract";
+      const missing = document.getElementById("tesseract-missing");
+      if (missing) missing.hidden = Boolean(await Tesseract.getexe());
+      // The one used is shown even when Tesseract does not have it, or was not found.
+      const used = Tesseract.language();
+      if (!(used in languages)) {
+        languages[used] = (Tesseract.langname(used) || used) + (listed ? " (not installed)" : "");
+      }
       const div = document.querySelector("[data-key=tesseract-language]");
       if (div) {
         for (let key in languages) {
           let opt = document.createElement("option");
-          opt.innerHTML = languages[key];
+          opt.textContent = languages[key];
           opt.value = key;
           div.appendChild(opt);
         }
@@ -472,19 +297,20 @@ window.ZeNotes_Preferences = {
   async inittesseractcorrectionaimodel() {
     const div = document.querySelector("[data-key=tesseract-correction-ai-model]");
     if (!div) return;
-    div.innerHTML = "";
+    // Put in the page together at the end: two updates at once would mix theirs.
+    const options = [];
 
     const noneOpt = document.createElement("option");
     noneOpt.innerHTML = "None";
     noneOpt.value = "";
-    div.appendChild(noneOpt);
+    options.push(noneOpt);
 
     const openaiKey = await Zotero.AppBase.Engine.Core.ZPrefs.getb("openai-api-key");
     if (openaiKey) {
       const opt = document.createElement("option");
       opt.innerHTML = "OpenAI";
       opt.value = "openai";
-      div.appendChild(opt);
+      options.push(opt);
     }
 
     const geminiKey = await Zotero.AppBase.Engine.Core.ZPrefs.getb("gemini-api-key");
@@ -492,7 +318,7 @@ window.ZeNotes_Preferences = {
       const opt = document.createElement("option");
       opt.innerHTML = "Gemini";
       opt.value = "gemini";
-      div.appendChild(opt);
+      options.push(opt);
     }
 
     const deepseekKey = (await Zotero.AppBase.Engine.Core.ZPrefs.getb("deepseek-api-key")) || (await Zotero.AppBase.Engine.Core.ZPrefs.getb("deepseek-apikey"));
@@ -500,7 +326,7 @@ window.ZeNotes_Preferences = {
       const opt = document.createElement("option");
       opt.innerHTML = "DeepSeek";
       opt.value = "deepseek";
-      div.appendChild(opt);
+      options.push(opt);
     }
 
     const claudeKey = await Zotero.AppBase.Engine.Core.ZPrefs.getb("claude-api-key");
@@ -508,106 +334,57 @@ window.ZeNotes_Preferences = {
       const opt = document.createElement("option");
       opt.innerHTML = "Claude";
       opt.value = "claude";
-      div.appendChild(opt);
+      options.push(opt);
     }
 
+    let unreadable = null;
     try {
       const settings = await Zotero.AppBase.Engine.Core.Ai.CustomAI.settinglist();
+      unreadable = await Zotero.AppBase.Engine.Core.Ai.CustomAI.unreadable();
       for (const key of Object.keys(settings).sort()) {
         const setting = settings[key];
         const opt = document.createElement("option");
-        opt.innerHTML = setting.name;
+        opt.textContent = setting.name;
         opt.value = "custom:" + key;
-        div.appendChild(opt);
+        options.push(opt);
       }
     } catch(e) {}
 
     const savedValue = Zotero.AppBase.Engine.Core.ZPrefs.get("tesseract-correction-ai-model");
+    const absent = savedValue && !options.some((opt) => opt.value === savedValue);
+    if (absent) {
+      const opt = document.createElement("option");
+      opt.textContent = this.absentchoice(savedValue, unreadable);
+      opt.value = savedValue;
+      options.push(opt);
+    }
+    div.title = absent ? "The OCR is not corrected with this one. Choose another, or None." : "";
+    div.innerHTML = "";
+    options.forEach((opt) => div.appendChild(opt));
     if (savedValue) div.value = savedValue;
   },
-  
-  async initcustomailist() {
-    const settings = await Zotero.AppBase.Engine.Core.Ai.CustomAI.settinglist();
-    const container = document.querySelector("#custom-ai-saved");
-    container.innerHTML = "";
-    
-    const table = document.createElement("table");
-    table.style.borderCollapse = "collapse";
-    table.className = "zenotes-container";
 
-    const headerRow = document.createElement("tr");
-
-    ["Label", "Use", "Actions"].forEach(text => {
-      const th = document.createElement("th");
-      th.textContent = text;
-      th.style.border = "1px solid black";
-      th.style.padding = "5px";
-      headerRow.appendChild(th);
-    });
-
-    table.appendChild(headerRow);
-    for(const key of Object.keys(settings).sort()) {
-      const setting = settings[key];
-      const row = document.createElement("tr");
-
-      const labelCell = document.createElement("td");
-      labelCell.textContent = setting.name;
-      labelCell.style.border = "1px solid black";
-      labelCell.style.padding = "5px";
-
-      const checkboxCell = document.createElement("td");
-      checkboxCell.style.border = "1px solid black";
-      checkboxCell.style.textAlign = "center";
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.checked = setting.use;
-      checkbox.dataset.key = key;
-      checkbox.addEventListener("change", async (event)=>{
-        const key = event.currentTarget.dataset.key;
-        const checked = event.currentTarget.checked;
-        const data = await Zotero.AppBase.Engine.Core.Prefs.get(key)
-        try {
-          const newdata = JSON.parse(data);
-          newdata["use"] = checked;
-          Zotero.AppBase.Engine.Core.Prefs.set(key, JSON.stringify(newdata)).then(e=>{
-            ZeNotes_Preferences.initcustomailist();
-          })
-        }
-        catch(e)
-        {
-          alert(e);
-        }
-      })
-      checkboxCell.appendChild(checkbox);
-
-      const actionCell = document.createElement("td");
-      actionCell.style.border = "1px solid black";
-      actionCell.style.textAlign = "center";
-      const deleteButton = document.createElement("button");
-      deleteButton.textContent = "Delete";
-      deleteButton.dataset.key = key;
-      deleteButton.onclick = (event) => {
-        Zotero.AppBase.Engine.Core.Ai.CustomAI.deletesetting(event.currentTarget.dataset.key).then(e=>{
-          ZeNotes_Preferences.initcustomailist();
-        })
-      };
-      actionCell.appendChild(deleteButton);
-
-      row.appendChild(labelCell);
-      row.appendChild(checkboxCell);
-      row.appendChild(actionCell);
-
-      table.appendChild(row);
-    }
-    container.appendChild(table);
+  // The name of a chosen AI that is not in the list, and why. `unreadable` is null when the saved ones could not be read.
+  absentchoice(value, unreadable) {
+    const services = { openai: "OpenAI", gemini: "Gemini", deepseek: "DeepSeek", claude: "Claude" };
+    if(services[value]) return services[value] + " (no API key)";
+    const key = value.replace("custom:", "");
+    const name = key.replace("custom-ai-settings/", "");
+    if(!unreadable) return name;
+    return name + (key in unreadable ? " (unreadable)" : " (no longer saved)");
   },
   
   async exportdropboxsettings()
   {
-    const key = await Zotero.AppBase.Engine.Core.Cloud.Dropbox.exportsettings(window);
-    if(key)
-    {
-      alert("Settings exported. Please keep this key to be used on import: \n"+key);
+    try {
+      const key = await Zotero.AppBase.Engine.Core.Cloud.Dropbox.exportsettings(window);
+      if(key)
+      {
+        alert("Settings exported. Please keep this key to be used on import: \n"+key);
+      }
+    }
+    catch(e) {
+      alert("The Dropbox settings could not be exported.\n\n"+(e?.message || e));
     }
   },
   
@@ -617,20 +394,7 @@ window.ZeNotes_Preferences = {
     if(key)
     {
       const message = await Zotero.AppBase.Engine.Core.Cloud.Dropbox.loadsettings(window, key);
-      alert(message);
-    }
-  },
-
-  savecustomaisettings()
-  {
-    const default_value = "Custom AI ("+document.querySelector("[data-key='custom-ai-model']").value+")";
-    
-    const name = prompt('Insert name!\nExisting settings will be overwritten!', default_value);
-    if(name)
-    {
-      Zotero.AppBase.Engine.Core.Ai.CustomAI.savesettings(name).then(e=>{
-        ZeNotes_Preferences.initcustomailist();
-      })
+      if(message) alert(message);
     }
   }
 };
@@ -714,7 +478,7 @@ window.ZeNotes_Bridge = {
     const titles = {
       read: "Read the table, the notes, the annotations and the change stream.",
       arrange: "Change how the table is arranged - hide a column, colour it, sort it. Not the notes.",
-      write: "Change notes and annotation comments. Also needs Allow writes below.",
+      write: "Change notes and annotation comments.",
       ai: "Ask this Zotero to run AI, translation or OCR. That spends your own API quota.",
       files: "Hand a PDF from your library to this page, so it can be analysed there. The page keeps its own copy.",
     };
@@ -813,7 +577,7 @@ window.ZeNotes_Bridge = {
     if (!origin || origin === "null") {
       alert(
         "That is not an address a browser can send.\n" +
-          "Use the scheme, the host and the port, for example https://ariadne.alefa.net or http://localhost:5173"
+          "Use the scheme, the host and the port, for example https://clew.alefa.net or http://localhost:5173"
       );
       return;
     }

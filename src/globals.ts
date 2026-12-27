@@ -3,7 +3,6 @@ function createXULElement(document: Document, tag: string): Element {
   return document.createElementNS(XUL_NS, tag);
 }
 
-const Zotero_Tabs = Zotero.getMainWindow().Zotero_Tabs;
 globalThis.console = Zotero.getMainWindow().console;
 
-export { createXULElement, Zotero_Tabs };
+export { createXULElement };

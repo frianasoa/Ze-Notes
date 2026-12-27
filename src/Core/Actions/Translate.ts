@@ -1,11 +1,27 @@
-import React from "react";
 import ZPrefs from "../ZPrefs";
 import Google from "../Translation/Google";
 import DeepL from "../Translation/DeepL";
-import TranslationElement from "../../Components/Dialog/TranslationElement";
+import AiNotes from "../Ai/AiNotes";
+import { messageOf } from "../Ai/errors";
 import AiPrompt from "./AiPrompt";
 import NoteActions from "./NoteActions";
-import Reload from "./Reload";
+import TextDialog from "./TextDialog";
+import { showwaiting } from "./waiting";
+
+const WAIT = "Loading translation, please wait...";
+
+/** A translation as it goes into a note: `x<y` is no tag there. */
+const ashtml = (text: string): string =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").split("\n").join("<br/>");
+
+const tell = (message: string): void => Zotero.getMainWindow().alert(message);
+
+/** Tells that a service gave no translation, and why, without its key. */
+async function tellfailed(service: string, e: unknown) {
+  const [name, key] =
+    service == "DeepL" ? ["DeepL", "deepl-api-key"] : ["Google Translate", "google-translate-api-key"];
+  tell(messageOf(name, e, (await ZPrefs.getb(key)).trim()));
+}
 
 const Translate = {
   async translate(item: zty.ContextMenuData, celldata: zty.CellData, event: any) {
@@ -28,11 +44,13 @@ const Translate = {
       if (!context) {
         return;
       }
+      if (!target.innerText?.trim()) {
+        return tell("There is no text to translate.");
+      }
       const annotationid = celldata.target.dataset.annotationid;
       const noteid = item.data.noteid;
 
-      context.setLoadingMessage("Loading translation, please wait...");
-      context.setIsLoading(true);
+      const loaded = showwaiting(context, WAIT);
       let machine = Google;
       if (item.data.service == "DeepL") {
         machine = DeepL;
@@ -42,30 +60,23 @@ const Translate = {
       machine
         .translate(target.innerText, lang || "en")
         .then((data: any) => {
-          context.setIsLoading(false);
-          const children = React.createElement(TranslationElement, {
-            data: data,
-            save: (text) => {
-              if (noteid) {
-                NoteActions.updatenote(noteid, "Translation: " + item.data.target, text.split("\n").join("<br/>"));
-              } else if (annotationid) {
-                NoteActions.updateannotation(annotationid, "Translation: " + item.data.target, text);
-              } else {
-                const contents = "[[Translation: " + item.data.target + "]]<br/>" + text.split("\n").join("<br/>");
-                NoteActions.createnote(item, celldata, event, contents);
-              }
-            },
-          });
-
-          context.setTranslationDialogState?.({
-            title: "Translation dialog [" + item.data.service + "]",
-            children: children,
-            isOpen: true,
+          loaded();
+          const title = "Translation dialog [" + item.data.service + "]";
+          TextDialog.open(celldata.collectionid, title, data, async (text) => {
+            if (noteid) {
+              await TextDialog.addtonote(noteid, "Translation: " + item.data.target, ashtml(text));
+            } else if (annotationid) {
+              await TextDialog.addtoannotation(annotationid, "Translation: " + item.data.target, text);
+            } else {
+              const contents = "[[Translation: " + item.data.target + "]]<br/>" + ashtml(text);
+              const note = await AiNotes.cellnote(celldata, contents);
+              return () => NoteActions.editnote({ data: { noteid: note.id } }, celldata);
+            }
           });
         })
         .catch((e) => {
-          context.setIsLoading(false);
-          window.alert("HTTP error. status: " + (e.status ?? e));
+          loaded();
+          return tellfailed(item.data.service, e);
         });
     }
   },
@@ -76,30 +87,20 @@ const Translate = {
       machine = DeepL;
     }
 
-    const annotation = Zotero.Items.get(item.data.annotationid);
     const lang = ZPrefs.get("translation-language", "en") as string;
+    const loaded = showwaiting(item.data.context, WAIT);
     machine
       .translate(item.data.annotationtext, lang || "en")
       .then((data: any) => {
-        const children = React.createElement(TranslationElement, {
-          data: data,
-          save: (text) => {
-            const currentcomment = annotation.annotationComment || "";
-            annotation.annotationComment = currentcomment + "\n\n<b>[[Translation]]</b>\n" + text + "\n";
-            annotation.saveTx({ skipSelect: true }).then((e) => {
-              Reload.reload();
-            });
-          },
-        });
-
-        item?.data?.callback({
-          title: "Translation dialog [" + item.data.service + "]",
-          children: children,
-          isOpen: true,
-        });
+        loaded();
+        const title = "Translation dialog [" + item.data.service + "]";
+        TextDialog.open(celldata.collectionid, title, data, (text) =>
+          TextDialog.addtoannotation(item.data.annotationid, "Translation", text),
+        );
       })
       .catch((e) => {
-        window.alert("HTTP error. status: " + (e.status ?? e));
+        loaded();
+        return tellfailed(item.data.service, e);
       });
   },
 };

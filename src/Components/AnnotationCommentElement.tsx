@@ -2,6 +2,7 @@ import React, { useEffect, useState, useContext } from "react";
 import Utils from "../Core/Utils";
 import DataContext from "./DataContext";
 import AnnotationCommentMenu from "./MenuItems/AnnotationCommentMenu";
+import AskAiMenu from "./MenuItems/AskAiMenu";
 import { FaNoteSticky } from "react-icons/fa6";
 import Actions from "../Core/Actions";
 
@@ -55,6 +56,7 @@ const AnnotationCommentElement: React.FC<AnnotationCommentElementProps> = ({ ite
         },
       };
       AnnotationCommentMenu.show(context, event);
+      AskAiMenu.inside(context, event, "highlight", item.annotationkey);
     }
   };
 

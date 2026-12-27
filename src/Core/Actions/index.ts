@@ -20,7 +20,7 @@ type ActionsType = {
   hiderow(item: zty.ContextMenuData, celldata: zty.CellData): void;
   showcolumn(item: zty.ContextMenuData, celldata: zty.CellData): void;
   showrow(item: zty.ContextMenuData, celldata: zty.CellData): void;
-  movecolumn(target: string, source: string, collectionid: string): void;
+  movecolumn(target: string, source: string, collectionid: string, shown?: string[]): void;
   showitem(item: zty.ContextMenuData, celldata: zty.CellData): void;
   deletenote(item: zty.ContextMenuData, celldata: zty.CellData): void;
   createnote(
@@ -51,6 +51,7 @@ type ActionsType = {
   ocrannotation(item: zty.ContextMenuData, celldata: zty.CellData): void;
   ocrnote(item: zty.ContextMenuData, celldata: zty.CellData): void;
   opensettings(item: zty.ContextMenuData, celldata: zty.CellData): void;
+  openaisettings(): void;
   showattachment(item: zty.ContextMenuData, celldata: zty.CellData): void;
   resetwidths(item: zty.ContextMenuData, celldata: zty.CellData): void;
   opentextfinder(item: zty.ContextMenuData, celldata: zty.CellData): void;

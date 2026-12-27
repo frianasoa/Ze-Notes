@@ -82,10 +82,15 @@ async function aiCommands(): Promise<CommandSpec[]> {
     for (const key of Object.keys(settings).sort()) {
       const setting = settings[key];
       if (!setting?.use) continue;
+      // One saved for a provider above is asked with that provider's key.
+      const service = Ai.CustomAI.serviceof(setting);
+      const config = Ai.Providers.find(service);
+      const nokey = service !== "" && !(config && (await Ai.Providers.apikey(config)));
       out.push({
         id: `ai.custom.${setting.name}`,
         label: String(setting.name),
-        available: true,
+        available: !nokey,
+        ...(nokey ? { why: `No API key for ${config?.label ?? service}` } : {}),
         run: async (pieces) => {
           const answer = await Ai.CustomAI.prompt(JSON.stringify(pieces), key);
           return Array.isArray(answer) ? answer.join("\n\n") : String(answer);
@@ -108,7 +113,8 @@ async function aiCommands(): Promise<CommandSpec[]> {
  * the AI, which is a single call however many pieces it was given.
  */
 async function translateCommands(): Promise<CommandSpec[]> {
-  const language = String(ZPrefs.get("translation-language", "") || "");
+  // English while none was chosen, as the settings show and the menus do.
+  const language = String(ZPrefs.get("translation-language", "") || "en");
   const providers: Array<{ id: string; label: string; pref: string; translate: (t: string, l: string) => Promise<any> }> =
     [
       { id: "deepl", label: "DeepL", pref: "deepl-api-key", translate: (t, l) => Translation.DeepL.translate(t, l) },
@@ -123,10 +129,10 @@ async function translateCommands(): Promise<CommandSpec[]> {
   const out: CommandSpec[] = [];
   for (const provider of providers) {
     const apikey = await ZPrefs.getb(provider.pref, "");
-    const why = apikey === "" ? `No API key for ${provider.label}` : language === "" ? "No target language chosen" : "";
+    const why = apikey === "" ? `No API key for ${provider.label}` : "";
     out.push({
       id: `translate.${provider.id}`,
-      label: `${provider.label} → ${language || "?"}`,
+      label: `${provider.label} → ${language}`,
       available: why === "",
       ...(why ? { why } : {}),
       run: async (pieces, progress) => {
@@ -253,6 +259,8 @@ export function pieceFor(item: any, target: TargetRef): Piece | null {
   }
 
   const isNote = typeof item.isNote === "function" && item.isNote();
+  // A note in Zotero's trash is not there, as for the other routes.
+  if (isNote && item.deleted) return null;
   const text = isNote ? String(item.getNote() ?? "") : String(item.annotationComment ?? "");
   if (text.trim() === "") return null;
 

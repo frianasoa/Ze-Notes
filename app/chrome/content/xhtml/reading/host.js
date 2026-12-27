@@ -1,4 +1,4 @@
-// The one Reading pass window — AI zone (see src/Core/Reading/host.ts).
+// The one Reading pass window (see src/Core/Reading/host.ts).
 //
 // A tab per thing being read: a batch of papers, or a PDF. Each tab is a frame showing its page
 // (`batch.xhtml`, `reading.xhtml`), handed its controller through the frame element (`zeIO`), the

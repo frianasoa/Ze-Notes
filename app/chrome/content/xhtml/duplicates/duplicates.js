@@ -35,7 +35,7 @@
     const simple = cards.filter((card) => card.tick && !card.done);
     const ticked = simple.filter((card) => card.tick.checked).length;
     $("merge-ticked").disabled = busy || ticked === 0;
-    $("merge-ticked").textContent = ticked ? `Merge the ${ticked} ticked` : "Merge the ticked";
+    $("merge-ticked").textContent = ticked ? `Merge ${count(ticked, "paper")}` : "Merge";
     $("again").disabled = busy;
     for (const card of cards) card.button.disabled = busy || card.done;
   }

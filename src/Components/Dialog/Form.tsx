@@ -1,8 +1,12 @@
 import React from "react";
+import ChatInfo from "../Chat/ChatInfo";
+import { CHECK_ALL, allchecked } from "./parts";
 
 // Define types for the props and form state
 interface FormData {
   label: string;
+  /** Shown by an (i) beside the label. */
+  info?: string;
   slug: string;
   options?: string[];
   className?: string;
@@ -24,9 +28,10 @@ const Form: React.FC<FormProps> = ({ data, formState, handleInputChange, handleC
   return (
     <tbody>
       {Object.entries(data).map(
-        ([key, { label, slug, options, className, style, icon, default: defaultValue, callback }]) => {
+        ([key, { label, info, slug, options, className, style, icon, default: defaultValue, callback }]) => {
           const elementId = `setting-${key}`;
-          const value = formState[key] ?? defaultValue;
+          // "Check all" is ticked when all the parts are
+          const value = key === CHECK_ALL ? String(allchecked(formState, data)) : (formState[key] ?? defaultValue);
 
           return (
             <tr key={slug}>
@@ -35,6 +40,12 @@ const Form: React.FC<FormProps> = ({ data, formState, handleInputChange, handleC
                 <label htmlFor={elementId} style={{ ...style, userSelect: "none" }}>
                   {label}
                 </label>
+                {info && (
+                  <>
+                    {" "}
+                    <ChatInfo text={info} />
+                  </>
+                )}
               </td>
               <td>
                 {options?.length === 2 && options.includes("true") && options.includes("false") ? (
@@ -68,7 +79,8 @@ const Form: React.FC<FormProps> = ({ data, formState, handleInputChange, handleC
                     id={elementId}
                     type="text"
                     value={formState[key] || ""}
-                    onChange={(e) => handleInputChange(key, e.target.value)}
+                    // Not onChange: React, loaded without a page, misses there what is pasted with the mouse
+                    onInput={(e) => handleInputChange(key, e.currentTarget.value)}
                   />
                 )}
               </td>

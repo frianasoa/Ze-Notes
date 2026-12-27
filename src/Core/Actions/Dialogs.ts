@@ -1,9 +1,11 @@
 import React from "react";
-import Config from "../../Config";
 import TablePrefs from "../TablePrefs";
 import Exporter from "../Exporter";
+import SettingsPage, { MY_AIS } from "../SettingsPage";
+import Windows from "../Windows";
 import TableSettings from "./TableSettings";
 import DataSettings from "./DataSettings";
+import Visibility from "./Visibility";
 import TableSortContents from "../../Components/Dialog/TableSortContents";
 import ColumnSortContents from "../../Components/Dialog/ColumnSortContents";
 import ExportSettingDialog from "../../Components/Dialog/ExportSettingDialog";
@@ -12,17 +14,27 @@ import Reload from "./Reload";
 
 import { emitter } from "../../Components/EventEmitter";
 
+/** The table is loaded again once they are closed: it shows what was changed there. */
+function opensettings(section = "") {
+  const win = SettingsPage.open(section);
+  if (win) Windows.whenclosed(win, () => Reload.reload());
+}
+
 const Dialogs = {
   async opensettings(item: zty.ContextMenuData, celldata: zty.CellData) {
-    const win = Zotero.Utilities.Internal.openPreferences(Config.id);
-    win?.addEventListener("close", function () {
-      Reload.reload();
-    });
+    opensettings();
+  },
+
+  /** Where an AI is added. */
+  openaisettings() {
+    opensettings(MY_AIS);
   },
 
   opentextfinder(item: zty.ContextMenuData, celldata: zty.CellData) {
+    // The page the menu was opened on: the same table can be open in two tabs.
+    const page = celldata.target?.ownerDocument;
     setTimeout(() => {
-      emitter.emit("toggleFinder", true);
+      emitter.emit("toggleFinder", true, page);
     }, 10);
   },
 
@@ -44,13 +56,6 @@ const Dialogs = {
       {
         action: () => {
           close();
-          Reload.reload(item, celldata);
-        },
-        label: "Reload",
-      },
-      {
-        action: () => {
-          close();
         },
         label: "Close",
       },
@@ -59,7 +64,7 @@ const Dialogs = {
     const children = React.createElement(TableSortContents, { item: item, celldata: celldata, buttons: buttons });
 
     item?.data?.callback({
-      title: "Table sort",
+      title: "Sort",
       children: children,
       isOpen: true,
     });
@@ -73,26 +78,26 @@ const Dialogs = {
       });
     };
 
-    const allcolumns = item?.data?.headers;
+    const allcolumns = item?.data?.headers ?? [];
     const buttons = [
       {
         action: async () => {
-          close();
-          Reload.reload(item, celldata);
+          return Visibility.hideallcolumns(celldata.collectionid, allcolumns);
         },
-        label: "Reload",
+        label: "Hide all",
+        apart: true,
       },
       {
         action: async () => {
-          return TablePrefs.set(celldata.collectionid, "hide-key", "[]");
+          return Visibility.showallcolumns(celldata.collectionid);
         },
         label: "Show all",
       },
       {
         action: async () => {
-          return TablePrefs.set(celldata.collectionid, "hide-key", JSON.stringify(allcolumns));
+          return Visibility.defaultcolumns(celldata.collectionid);
         },
-        label: "Hide all",
+        label: "Default columns",
       },
       {
         action: async () => {
@@ -105,7 +110,8 @@ const Dialogs = {
     const children = React.createElement(ColumnSortContents, { item: item, celldata: celldata, buttons: buttons });
 
     item?.data?.callback({
-      title: item.label ?? "Column select & sort",
+      // Opened by itself the first time, it says what to do.
+      title: !item.label || item.label.endsWith("...") ? "Columns" : item.label,
       children: children,
       isOpen: true,
     });
@@ -165,9 +171,20 @@ const Dialogs = {
     };
 
     const save = async (settings: any) => {
-      const filename = await Exporter.start(item.data.table, item.data.table.dataset.collectionname, settings);
+      let filename;
+      try {
+        filename = await Exporter.start(item.data.table, item.data.table.dataset.collectionname, settings);
+      } catch (e: any) {
+        Zotero.logError(e);
+        Zotero.getMainWindow().alert(`The table could not be exported.\n\n${e?.message || e}`);
+      }
       if (filename) {
-        Zotero.launchURL("file:///" + filename);
+        try {
+          Zotero.launchFile(filename);
+        } catch (e) {
+          Zotero.logError(e as Error);
+          Zotero.getMainWindow().alert(`The file is saved, but it could not be opened.\n\n${filename}`);
+        }
       }
     };
 
@@ -179,6 +196,7 @@ const Dialogs = {
             close();
           },
           label: "Export",
+          primary: true,
         },
         {
           action: () => {
@@ -189,7 +207,7 @@ const Dialogs = {
       ];
 
       item?.data?.callback({
-        title: "Export setting",
+        title: "Export",
         children: children,
         isOpen: true,
         buttons: buttons,
@@ -204,7 +222,7 @@ const Dialogs = {
     });
 
     item?.data?.callback({
-      title: "Export setting",
+      title: "Export",
       children: children,
       isOpen: true,
     });

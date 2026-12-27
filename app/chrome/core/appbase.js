@@ -29,27 +29,40 @@ AppBase = {
     this.Engine.init({id, version, rootURI, Zotero});
     await this.Engine.Core.Database.open();
     
-    this.Engine.Ui.ContextMenu.additems(
-    [
-      {
-        id: "150", label: "Show notes", icon: "icon.png", command: function(){AppBase.Engine.Core.Page.open(AppBase.note_url, "notes");}
-      },
-      {
-        id: "151", label: "Merge duplicates…", icon: "icon.png", command: function(){AppBase.Engine.Core.Duplicates.open();}
-      }
-    ]);
-		this.Engine.Ui.MainMenu.additems(
-    [
-      {
-        id: "150", label: "Show notes", icon: "icon.png", command: function(){AppBase.Engine.Core.Page.open(AppBase.note_url, "notes");}
-      },
-      {
-        id: "150", label: "Show settings", icon: "settings.png", command: function(){Zotero.Utilities.Internal.openPreferences(AppBase.Config.id);}
-      },
-    ]);
+    for (const win of Zotero.getMainWindows()) this.addMenus(win);
     await this.Engine.ReaderMenu.init();
 	},
   
+  // For each main window, those opened later too: on a Mac, Zotero goes on when its window is closed
+  addMenus(window)
+  {
+    // It may be told of twice
+    if (window.document.getElementById(this.Config.slug+"-contextmenu-item150")) return;
+    // First, as others are placed before them
+    this.Engine.Core.Extensions.addMenus();
+    this.Engine.Ui.ContextMenu.additems(
+    [
+      {
+        id: "150", label: "Show notes", icon: "menu-notes.svg", before: "zenotes-reading-collection", command: function(){AppBase.Engine.Core.Page.open(AppBase.note_url, "notes");}
+      },
+      {
+        id: "151", label: "Merge duplicates…", icon: "menu-merge.svg", command: function(){AppBase.Engine.Core.Duplicates.open();}
+      }
+    ], window);
+    this.Engine.Ui.MainMenu.additems(
+    [
+      {
+        id: "150", label: "Show notes", icon: "menu-notes.svg", before: "zenotes-reading-tools", command: function(){AppBase.Engine.Core.Page.open(AppBase.note_url, "notes");}
+      },
+      {
+        id: "152", label: "Corrections…", icon: "menu-corrections.svg", command: function(){AppBase.Engine.Core.Extensions.CorrectionsWindow.open();}
+      },
+      {
+        id: "150", label: "Show settings", icon: "menu-settings.svg", command: function(){Zotero.Utilities.Internal.openPreferences(AppBase.Config.id);}
+      },
+    ], window);
+  },
+
   async close()
   {
     if (!this.Engine) return;

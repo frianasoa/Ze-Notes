@@ -39,7 +39,7 @@ const AnnotationQuoteElement: React.FC<AnnotationSelectionElementProps> = ({ ite
       data-light={Color.lightondark(backgroundColor)}
       style={{ background: backgroundColor, border: "dotted 1px", padding: "0.3em" }}
     >
-      <span className="annotation-quote">“{item.text}”</span>&nbsp;
+      <span className="annotation-quote">“{item.text}”</span>{" "}
       <span className="annotation-source" data-page={item.pagelabel}>
         {item.source}
       </span>

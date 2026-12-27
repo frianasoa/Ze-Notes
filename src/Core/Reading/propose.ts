@@ -1,5 +1,5 @@
 /**
- * The reading pass itself: ask, check, and shape what is found into highlights — AI zone.
+ * The reading pass itself: ask, check, and shape what is found into highlights.
  *
  * The model is whichever AI the person chose (`ai.ts`: Ze-Notes' own providers and Custom AI
  * presets, read-only), asked with this feature's own prompt. Each proposed quote is then looked
@@ -42,6 +42,8 @@ export function newKey(): string {
 
 export async function runPass(options: {
   pages: ReadPage[];
+  /** The parts to ask, when they are not `chunks(pages)`. */
+  parts?: Chunk[];
   /** One request to the chosen AI: a system prompt and a message, the answer as text. */
   ask(system: string, user: string, part: Chunk): Promise<string>;
   instruction: string;
@@ -50,8 +52,8 @@ export async function runPass(options: {
   comment: CommentOptions;
   onProgress?: (done: number, total: number) => void;
 }): Promise<PassResult> {
-  // The parts still to ask; one whose answer is cut off goes back in, split in two.
-  const queue = chunks(options.pages);
+  // The parts still to ask; one whose answer is cut off goes back in, split in two, with what did arrive (`cut`).
+  const queue = (options.parts ?? chunks(options.pages)).map((part) => ({ part, cut: [] as string[] }));
   let done = 0;
   const result: PassResult = { found: [], missing: [], problems: [] };
   const seen = new Set<string>();
@@ -60,47 +62,16 @@ export async function runPass(options: {
   const where = (part: Chunk): string =>
     part.first === part.last ? `Page ${label(part.first)}` : `Pages ${label(part.first)}–${label(part.last)}`;
 
-  while (queue.length > 0) {
-    const part = queue.shift()!;
-    let answer: string;
-    try {
-      answer = await options.ask(system, userMessage(options.instruction, options.columns, part), part);
-    } catch (e) {
-      // A provider's refusal (a rejected key, a rate limit) is not helped by asking in halves.
-      result.problems.push(`${where(part)}: ${String((e as Error)?.message ?? e)}`);
-      done += 1;
-      options.onProgress?.(done, done + queue.length);
-      continue;
-    }
-
-    // An answer cut off (most often by the AI's token limit) is asked again in halves, each with
-    // the whole limit; what did arrive is left for the halves to find again, so nothing is doubled.
-    if (!saysNothing(answer) && !isWholeArray(answer)) {
-      const pieces = splitPart(part, options.pages);
-      if (pieces.length > 1) {
-        queue.unshift(...pieces);
-        options.onProgress?.(done, done + queue.length);
-        continue;
-      }
-    }
-
-    const proposals = parseProposals(answer);
-    // Nothing readable in an answer that was not "[]" is said, never passed off as "nothing found".
-    if (proposals.length === 0 && !saysNothing(answer)) {
-      result.problems.push(
-        `${where(part)}: the AI's answer could not be read as a list of passages, even for a single page. ` +
-          "Fewer columns, or a higher maximum of tokens for this AI in Ze-Notes' settings, can help.",
-      );
-    }
-
+  /** Adds the proposals that are in the PDF; of an answer cut off (`cutoff`), only those on the part's own pages. */
+  const take = (proposals: Proposal[], part: Chunk, cutoff = false): void => {
     // The pages this request covered first, then the rest: a quote is expected where it was
     // read, and found anywhere else only if the model moved it.
     const near = options.pages.filter((p) => p.pageIndex >= part.first && p.pageIndex <= part.last);
     const far = options.pages.filter((p) => p.pageIndex < part.first || p.pageIndex > part.last);
     for (const proposal of proposals) {
-      const located = locate(proposal.quote, near) ?? locate(proposal.quote, far);
+      const located = locate(proposal.quote, near) ?? (cutoff ? null : locate(proposal.quote, far));
       if (!located) {
-        result.missing.push(proposal);
+        if (!cutoff) result.missing.push(proposal);
         continue;
       }
       const where = `${located.pageIndex}:${located.offset}`;
@@ -114,6 +85,45 @@ export async function runPass(options: {
         sortIndex: sortIndexOf(located, options.pages[located.pageIndex]?.viewBox ?? [0, 0, 0, 0]),
       });
     }
+  };
+
+  while (queue.length > 0) {
+    const { part, cut } = queue.shift()!;
+    let answer: string;
+    try {
+      answer = await options.ask(system, userMessage(options.instruction, options.columns, part), part);
+    } catch (e) {
+      // A provider's refusal (a rejected key, a rate limit) is not helped by asking in halves.
+      result.problems.push(`${where(part)}: ${String((e as Error)?.message ?? e)}`);
+      // Paid for all the same: what did arrive for these pages is kept.
+      take(cut.flatMap(parseProposals), part, true);
+      done += 1;
+      options.onProgress?.(done, done + queue.length);
+      continue;
+    }
+
+    // An answer cut off (most often by the AI's token limit) is asked again in halves, each with
+    // the whole limit; what did arrive is left for the halves to find again, so nothing is doubled.
+    if (!saysNothing(answer) && !isWholeArray(answer)) {
+      const pieces = splitPart(part, options.pages);
+      if (pieces.length > 1) {
+        queue.unshift(...pieces.map((piece) => ({ part: piece, cut: [...cut, answer] })));
+        options.onProgress?.(done, done + queue.length);
+        continue;
+      }
+    }
+
+    const proposals = parseProposals(answer);
+    // Nothing readable in an answer that was not "[]" is said, never passed off as "nothing found".
+    if (proposals.length === 0 && !saysNothing(answer)) {
+      result.problems.push(
+        `${where(part)}: the AI's answer could not be read as a list of passages, even for a single page. ` +
+          "Fewer columns, or a higher maximum of tokens for this AI in Ze-Notes' settings, can help.",
+      );
+      take(cut.flatMap(parseProposals), part, true);
+    }
+
+    take(proposals, part);
     done += 1;
     options.onProgress?.(done, done + queue.length);
   }

@@ -4,10 +4,48 @@ const { FilePicker } = ChromeUtils.importESModule("chrome://zotero/content/modul
 };
 
 import Crypto from "../Crypto";
-import ZPrefs from "../ZPrefs";
+import KeyStore from "../KeyStore";
+import ZPrefs, { KEYS } from "../ZPrefs";
 import Utils from "../Utils";
 import Page from "../Page";
 import Server from "../Server";
+
+const NO_ACCESS = "Ze Notes has no access to Dropbox. Sign in on the page that has opened, then try again.";
+const REFUSED =
+  "Dropbox refused access. Check the keys in the Dropbox settings and the permissions of your Dropbox app, then try again.";
+const UNREACHABLE = "Dropbox could not be reached. Check your connection, then try again.";
+
+/** Opens the account for good: "Export to file" leaves it out, as the file is made for others. */
+const LASTING = "dropbox-refresh-token";
+
+/** The keys that "Load from file" reads. A file made by an older version can also have the lasting one. */
+const SHARED = ["dropbox-access-token", LASTING, "dropbox-client-id", "dropbox-client-secret"];
+
+/** `window.fetch`, with plain words when there is no answer. */
+async function post(url: string, options: RequestInit): Promise<Response> {
+  try {
+    return await window.fetch(url, { ...options, method: "POST" });
+  } catch (error: any) {
+    // Not its message, which may quote a header, with the token.
+    Zotero.log("Dropbox: no answer, " + error?.name);
+    throw UNREACHABLE;
+  }
+}
+
+/** Whether Dropbox refuses the token. For a malformed one it answers 400, as for any other wrong request. */
+async function isRefused(response: Response): Promise<boolean> {
+  if (response.status !== 400) return response.status === 401;
+  return /access token|authorization/i.test(await response.clone().text());
+}
+
+/** Throws what Dropbox says when it does not do what it was asked. */
+async function accepted(response: Response): Promise<Response> {
+  if (response.ok) return response;
+  const contentType = response.headers.get("content-type");
+  if (!contentType?.includes("application/json")) throw await response.text();
+  const errorData: any = await response.json();
+  throw errorData.error_description || errorData.error_summary || JSON.stringify(errorData);
+}
 
 const Dropbox = {
   accessToken: "",
@@ -16,26 +54,23 @@ const Dropbox = {
   clientSecret: "",
   refreshUrl: "https://api.dropboxapi.com/oauth2/token",
   uploadUrl: "https://content.dropboxapi.com/2/files/upload",
+  uploadSessionUrl: "https://content.dropboxapi.com/2/files/upload_session/",
   downloadUrl: "https://content.dropboxapi.com/2/files/download",
   listFolderUrl: "https://api.dropboxapi.com/2/files/list_folder",
 
+  /** In bytes: the most that Dropbox takes in one request, and the parts of a larger file (it advises multiples of 4 MiB). */
+  sizes: { request: 150 * 1000 * 1000, part: 100 * 1024 * 1024 },
+
   async refreshFromOAuth() {
     const redirectUri = "http://localhost:23119/zenotes/dropbox";
-    const oauthUrl = `https://www.dropbox.com/oauth2/authorize?client_id=${Dropbox.clientId}&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}`;
-    const win = Zotero.openInViewer(oauthUrl);
-    (win as any).addEventListener("beforeunload", () => {
-      window.alert("closed");
-    });
+    const oauthUrl = `https://www.dropbox.com/oauth2/authorize?client_id=${Dropbox.clientId}&response_type=code&token_access_type=offline&redirect_uri=${encodeURIComponent(redirectUri)}`;
+    Zotero.openInViewer(oauthUrl);
   },
 
-  async refresh() {
-    if (!Dropbox.refreshToken) {
-      return Dropbox.refreshFromOAuth();
-    }
-
-    try {
-      const response = await window.fetch(Dropbox.refreshUrl, {
-        method: "POST",
+  /** Gets a new access token. Without one, opens the sign-in page and throws what to tell the user. */
+  async refresh(): Promise<void> {
+    if (Dropbox.refreshToken) {
+      const response = await post(Dropbox.refreshUrl, {
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
         },
@@ -46,17 +81,15 @@ const Dropbox = {
           client_secret: Dropbox.clientSecret,
         }),
       });
-
-      if (!response.ok) {
-        return Dropbox.refreshFromOAuth();
+      const data: any = response.ok ? await response.json().catch(() => null) : null;
+      if (data?.access_token) {
+        Dropbox.accessToken = data.access_token;
+        await ZPrefs.setb("dropbox-access-token", Dropbox.accessToken);
+        return;
       }
-      const data = await response.json();
-      Dropbox.accessToken = (data as any).access_token;
-      await ZPrefs.setb("dropbox-access-token", Dropbox.accessToken);
-      return Dropbox.accessToken;
-    } catch (error) {
-      return Dropbox.refreshFromOAuth();
     }
+    await Dropbox.refreshFromOAuth();
+    throw NO_ACCESS;
   },
 
   async init() {
@@ -64,80 +97,79 @@ const Dropbox = {
     Dropbox.refreshToken = await ZPrefs.getb("dropbox-refresh-token", "");
     Dropbox.clientId = await ZPrefs.getb("dropbox-client-id", "");
     Dropbox.clientSecret = await ZPrefs.getb("dropbox-client-secret", "");
-    if (Dropbox.accessToken == "") {
+  },
+
+  /** Sends a request with the access token. If Dropbox refuses it, sends it once more with a new one, then gives up. */
+  async send(url: string, headers: Record<string, string>, body?: any): Promise<Response> {
+    // Read each time: the user may have signed in since.
+    await Dropbox.init();
+    const attempt = () => post(url, { headers: { Authorization: `Bearer ${Dropbox.accessToken}`, ...headers }, body });
+
+    const hadToken = Dropbox.accessToken !== "";
+    if (!hadToken) await Dropbox.refresh();
+    let response = await attempt();
+    if (hadToken && (await isRefused(response))) {
       await Dropbox.refresh();
+      response = await attempt();
     }
+    if (await isRefused(response)) throw REFUSED;
+    return response;
+  },
+
+  /** Sends a part of a file, or the whole of it, and gives Dropbox's answer. */
+  async sendfile(url: string, arg: object, content?: any): Promise<Response> {
+    const headers = {
+      "Content-Type": "application/octet-stream",
+      "Dropbox-API-Arg": Utils.headersafe(JSON.stringify(arg)),
+    };
+    return accepted(await Dropbox.send(url, headers, content));
   },
 
   async upload(filePath: string, fileContent: any): Promise<any> {
-    await Dropbox.init();
-    try {
-      const response = await window.fetch(Dropbox.uploadUrl, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${Dropbox.accessToken}`,
-          "Content-Type": "application/octet-stream",
-          "Dropbox-API-Arg": Utils.headersafe(
-            JSON.stringify({
-              path: filePath,
-              mode: "overwrite", //Add if you want to add
-              autorename: true,
-              mute: false,
-              strict_conflict: false,
-            }),
-          ),
-        },
-        body: fileContent,
-      });
-
-      if (response.status === 401 || response.status === 400) {
-        return Dropbox.refresh();
-      }
-
-      if (!response.ok) {
-        const contentType = response.headers.get("content-type");
-        let errorMessage;
-
-        if (contentType && contentType.includes("application/json")) {
-          const errorData = await response.json();
-          errorMessage = (errorData as any).error_description || JSON.stringify(errorData);
-        } else {
-          errorMessage = await response.text();
-        }
-        // throw errorMessage;
-        return Dropbox.refresh();
-      }
-      return await response.json();
-    } catch (error) {
-      return Dropbox.refresh();
-    }
+    const commit = {
+      path: filePath,
+      mode: "overwrite", //Add if you want to add
+      autorename: true,
+      mute: false,
+      strict_conflict: false,
+    };
+    const response =
+      fileContent.byteLength > Dropbox.sizes.request
+        ? await Dropbox.uploadinparts(commit, fileContent)
+        : await Dropbox.sendfile(Dropbox.uploadUrl, commit, fileContent);
+    return await response.json();
   },
 
-  async list(username: string): Promise<any> {
-    await Dropbox.init();
-    const filepath = "/" + username;
+  /** For a file too large for one request. Dropbox saves it with the last one: cut short, it leaves nothing there. */
+  async uploadinparts(commit: object, content: ArrayBuffer): Promise<Response> {
+    const url = Dropbox.uploadSessionUrl;
+    const { session_id }: any = await (await Dropbox.sendfile(url + "start", { close: false })).json();
+    for (let offset = 0; offset < content.byteLength; offset += Dropbox.sizes.part) {
+      const part = content.slice(offset, offset + Dropbox.sizes.part);
+      await Dropbox.sendfile(url + "append_v2", { cursor: { session_id, offset }, close: false }, part);
+    }
+    return Dropbox.sendfile(url + "finish", { cursor: { session_id, offset: content.byteLength }, commit });
+  },
+
+  /** The files sent to this name. There are none when nothing was sent to it: Dropbox then has no such folder. */
+  async list(name: string): Promise<any> {
+    const filepath = "/" + name;
     try {
-      const response = await window.fetch(this.listFolderUrl, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
+      const response = await Dropbox.send(
+        Dropbox.listFolderUrl,
+        { "Content-Type": "application/json" },
+        JSON.stringify({
           path: filepath,
           recursive: false,
           include_media_info: false,
           include_deleted: false,
         }),
-      });
-
-      if (response.status === 401) {
-        await this.refresh();
-        return this.list(username);
-      }
+      );
 
       if (!response.ok) {
-        throw await response.text();
+        const text = await response.text();
+        if (response.status === 409 && text.includes("path/not_found")) return [];
+        throw text;
       }
 
       const data = await response.json();
@@ -150,19 +182,9 @@ const Dropbox = {
 
   async download(filepath: string, callback: (blob: Blob, contentHash: string) => void): Promise<Blob | void> {
     try {
-      const response = await window.fetch(this.downloadUrl, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          "Dropbox-API-Arg": JSON.stringify({ path: filepath }),
-        },
+      const response = await Dropbox.send(Dropbox.downloadUrl, {
+        "Dropbox-API-Arg": Utils.headersafe(JSON.stringify({ path: filepath })),
       });
-
-      // Handle expired access token
-      if (response.status === 401) {
-        await this.refresh();
-        return this.download(filepath, callback);
-      }
 
       if (!response.ok) {
         const errorMessage = await response.text();
@@ -185,52 +207,73 @@ const Dropbox = {
     }
   },
 
-  async exportsettings(win: Window) {
+  /** Gives the encryption key of the file, or nothing when no file was chosen. Throws what to tell the user. */
+  async exportsettings(win: Window): Promise<string | undefined> {
     const key = Crypto.generatekey();
 
-    const settings = JSON.stringify({
-      "dropbox-access-token": await ZPrefs.getb("dropbox-access-token", ""),
-      "dropbox-refresh-token": await ZPrefs.getb("dropbox-refresh-token", ""),
-      "dropbox-client-id": await ZPrefs.getb("dropbox-client-id", ""),
-      "dropbox-client-secret": await ZPrefs.getb("dropbox-client-secret", ""),
-    });
-    const data = Crypto.encrypt(settings, key);
+    const values: Record<string, string> = {};
+    const unreadable: string[] = [];
+    for (const name of SHARED.filter((name) => name !== LASTING)) {
+      const value = await KeyStore.read(ZPrefs.get(name));
+      if (value === null) unreadable.push(KEYS[name]);
+      else values[name] = value;
+    }
+    if (unreadable.length > 0) {
+      throw (
+        `These are saved, but cannot be read on this computer:\n${unreadable.map((name) => `- ${name}`).join("\n")}` +
+        "\n\nUnlock this computer's key store and try again, or type them again in the Dropbox settings."
+      );
+    }
+    const data = Crypto.encrypt(JSON.stringify(values), key);
 
     const fp = new FilePicker();
     fp.init(win, "Export dropbox settings", fp.modeSave);
     fp.appendFilter("Dropbox settings", "*.dbs");
     fp.defaultString = "zenotes-dropbox-settings.dbs";
     const rv = await fp.show();
+    if (rv === fp.returnCancel) return;
     const filepath = fp.file;
     return Zotero.File.putContentsAsync(filepath, data).then(() => {
       return key;
     });
   },
 
-  async loadsettings(win: Window, key: string) {
+  /** Gives what to tell the person; nothing when no file was chosen. A key saved is not replaced by an empty one. */
+  async loadsettings(win: Window, key: string): Promise<string> {
     const fp = new FilePicker();
     fp.init(win, "Import dropbox settings", fp.modeOpen);
     fp.appendFilter("Dropbox settings", "*.dbs");
     fp.defaultString = "zenotes-dropbox-settings.dbs";
     const rv = await fp.show();
-    const filepath = fp.file;
+    if (rv === fp.returnCancel) return "";
 
+    let encrypted: string;
     try {
-      const settings_encrypted = (await Zotero.File.getContentsAsync(filepath)) as string;
-      const settings_decrypted = await Crypto.decrypt(settings_encrypted, key);
-      if (settings_decrypted) {
-        const settings = JSON.parse(settings_decrypted);
-        await ZPrefs.setb("dropbox-access-token", settings["dropbox-access-token"]);
-        await ZPrefs.setb("dropbox-refresh-token", settings["dropbox-refresh-token"]);
-        await ZPrefs.setb("dropbox-client-id", settings["dropbox-client-id"]);
-        await ZPrefs.setb("dropbox-client-secret", settings["dropbox-client-secret"]);
-        return "Settings loaded!";
-      } else {
-        return "Impossible to decrypt file.\nPlease check encryption key!";
-      }
+      encrypted = (await Zotero.File.getContentsAsync(fp.file)) as string;
     } catch (e) {
-      return JSON.stringify(e);
+      Zotero.logError(e as Error);
+      return "The file could not be read. Nothing was changed.";
     }
+    let settings: Record<string, unknown> | null = null;
+    try {
+      settings = JSON.parse(Crypto.decrypt(encrypted, key));
+    } catch {
+      // Another key gives no text, or one that is no list of settings.
+    }
+    if (!settings || typeof settings !== "object") return "Impossible to decrypt file.\nPlease check encryption key!";
+
+    const kept: string[] = [];
+    let loaded = 0;
+    for (const name of SHARED) {
+      const value = settings[name];
+      if (typeof value === "string" && value.trim()) {
+        await ZPrefs.setb(name, value);
+        loaded += 1;
+      } else if (ZPrefs.haskey(name)) kept.push(KEYS[name]);
+    }
+    if (loaded === 0) return "There are no Dropbox settings in this file. Nothing was changed.";
+    if (kept.length === 0) return "Settings loaded!";
+    return `Settings loaded! These are not in the file, and stay as they were:\n${kept.map((name) => `- ${name}`).join("\n")}`;
   },
 };
 

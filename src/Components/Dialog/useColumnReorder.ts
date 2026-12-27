@@ -1,16 +1,17 @@
 import { useState } from "react";
 
-// Shared state and handlers for the reorderable column lists in
-// TableSortContents and ColumnSortContents. Persistence differs per dialog,
-// so the caller provides the save callback; the column list is only updated
-// once saving succeeds.
-export default function useColumnReorder(save: (columns: zty.SortColumn[]) => Promise<unknown>) {
+// State and handlers for the reorderable column list in ColumnSortContents.
+// The caller provides the save callback, which says whether it succeeded; the
+// column list is only updated then.
+export default function useColumnReorder(save: (columns: zty.SortColumn[]) => Promise<boolean>) {
   const [columns, setColumns] = useState<zty.SortColumn[]>([]);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   const persist = (newColumns: zty.SortColumn[], cleardrag: boolean = false) => {
-    save(newColumns).then(() => {
-      setColumns(newColumns);
+    void save(newColumns).then((saved) => {
+      if (saved) {
+        setColumns(newColumns);
+      }
       if (cleardrag) {
         setDragIndex(null);
       }
@@ -70,5 +71,5 @@ export default function useColumnReorder(save: (columns: zty.SortColumn[]) => Pr
     persist(newColumns, true);
   };
 
-  return { columns, setColumns, dragIndex, persist, handleMove, onDragStart, onDragOver, onDrop };
+  return { columns, setColumns, dragIndex, handleMove, onDragStart, onDragOver, onDrop };
 }

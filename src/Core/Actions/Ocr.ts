@@ -1,15 +1,32 @@
-import React from "react";
-import ZPrefs from "../ZPrefs";
-import Tesseract from "../Ocr/Tesseract";
-import TranslationElement from "../../Components/Dialog/TranslationElement";
-import Reload from "./Reload";
+import Tesseract, { MISSING } from "../Ocr/Tesseract";
+import TextDialog from "./TextDialog";
+import { whyfailed } from "./AiPrompt";
+import { showwaiting } from "./waiting";
+
+const WAIT = "Reading the text in the picture, please wait...";
+
+/** Says why no text was read. */
+function tellfailed(e: any) {
+  const why = String(e?.message || e);
+  Zotero.getMainWindow().alert(why === MISSING ? why : "The text in the picture could not be read.\n\n" + why);
+}
+
+/** Says why the text was not corrected. Called once the dialog is open, so that the text is there in any case. */
+async function tellnotcorrected(failure: zty.OcrResult["notcorrected"]) {
+  if (!failure) return;
+  try {
+    const why = await whyfailed(failure.provider, failure.error);
+    Zotero.getMainWindow().alert("The text was read, but not corrected.\n\n" + why);
+  } catch (e) {
+    Zotero.logError(e as Error);
+  }
+}
 
 const Ocr = {
   async ocrnote(item: zty.ContextMenuData, celldata: zty.CellData) {
-    const collection = Zotero.Collections.get(item.data.collectionid);
     const img = (item.data.event.currentTarget || item.data.event.target) as HTMLElement;
     const imagekey = img.dataset.attachmentKey || "";
-    const attachmentid = Zotero.Items.getIDFromLibraryAndKey(collection.libraryID, imagekey);
+    const attachmentid = Zotero.Items.getIDFromLibraryAndKey(Number(celldata.libraryid), imagekey);
 
     let attachment = null;
     if (!attachmentid) {
@@ -18,28 +35,16 @@ const Ocr = {
     attachment = Zotero.Items.get(attachmentid);
     const image = attachment?.getFilePath();
     const note = attachment.parentItem;
-    let lang = ZPrefs.get("tesseract-language", "en");
-
-    if (!lang) {
-      lang = "en";
-    } else {
-      lang = String(lang);
-    }
     if (!note || !image) {
       return;
     }
-    Tesseract.run(image, lang)
-      .then((ocrtext: string) => {
-        const children = React.createElement(TranslationElement, {
-          data: [ocrtext],
-          save: (text) => {
-            // Retrieve the current note's HTML string.
-            const currentNoteHTML = note.getNote() || "";
-
-            // Parse the HTML string into a document.
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(currentNoteHTML, "text/html");
-
+    const loaded = showwaiting(item.data.context, WAIT);
+    Tesseract.run(image)
+      .then(({ text: ocrtext, notcorrected }) => {
+        loaded();
+        const title = "OCR dialog [" + item.data.service + "]";
+        TextDialog.open(celldata.collectionid, title, [ocrtext], async (text) => {
+          await TextDialog.changenote(note.id, (doc) => {
             // Locate the image element by its data-attachment-key.
             const targetImage = doc.querySelector(`img[data-attachment-key="${imagekey}"]`);
 
@@ -62,57 +67,30 @@ const Ocr = {
               // If the image wasn't found, just append the OCR content to the body.
               doc.body.appendChild(ocrFragment);
             }
-
-            // Serialize the document back to a string.
-            const updatedHTML = doc.body.innerHTML || "";
-
-            // Save the updated note.
-            note.setNote(updatedHTML);
-            note.saveTx().then(() => {
-              Reload.reload();
-            });
-          },
+          });
         });
-        item?.data?.callback({
-          title: "OCR dialog [" + item.data.service + "]",
-          children: children,
-          isOpen: true,
-        });
+        void tellnotcorrected(notcorrected);
       })
       .catch((e) => {
-        window.alert("OCR error. status: " + e);
+        loaded();
+        tellfailed(e);
       });
   },
 
   ocrannotation(item: zty.ContextMenuData, celldata: zty.CellData) {
-    let lang = ZPrefs.get("tesseract-language", "en");
-    if (!lang) {
-      lang = "en";
-    } else {
-      lang = String(lang);
-    }
-    Tesseract.run(item.data.annotationimage, lang)
-      .then((ocrtext) => {
-        const children = React.createElement(TranslationElement, {
-          data: [ocrtext],
-          save: (text) => {
-            const annotation = Zotero.Items.get(item.data.annotationid);
-            const currentcomment = annotation.annotationComment || "";
-            annotation.annotationComment = currentcomment + "\n\n<b>[[OCR]]</b>\n" + text + "\n";
-            annotation.saveTx({ skipSelect: true }).then((e) => {
-              Reload.reload();
-            });
-          },
-        });
-
-        item?.data?.callback({
-          title: "OCR dialog [" + item.data.service + "]",
-          children: children,
-          isOpen: true,
-        });
+    const loaded = showwaiting(item.data.context, WAIT);
+    Tesseract.run(item.data.annotationimage)
+      .then(({ text: ocrtext, notcorrected }) => {
+        loaded();
+        const title = "OCR dialog [" + item.data.service + "]";
+        TextDialog.open(celldata.collectionid, title, [ocrtext], (text) =>
+          TextDialog.addtoannotation(item.data.annotationid, "OCR", text),
+        );
+        void tellnotcorrected(notcorrected);
       })
       .catch((e) => {
-        window.alert("OCR error. status: " + e);
+        loaded();
+        tellfailed(e);
       });
   },
 };

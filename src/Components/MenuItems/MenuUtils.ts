@@ -2,9 +2,16 @@ import Actions from "../../Core/Actions";
 import { FaListCheck } from "react-icons/fa6";
 
 const MenuUtils = {
+  /** A menu's lists of entries, to be changed apart: the actions and the icons are the same ones. */
+  copy(data: any): any {
+    if (Array.isArray(data)) return data.map(MenuUtils.copy);
+    if (!data || Object.getPrototypeOf(data) !== Object.prototype || data.$$typeof) return data;
+    return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, MenuUtils.copy(value)]));
+  },
+
   aidata(context: any, target: any) {
     context.MenuItems.main["aidatasettings"] = {
-      label: "Ai data settings",
+      label: "AI data settings",
       onClick: Actions.showaidatasettings,
       icon: FaListCheck,
       data: {

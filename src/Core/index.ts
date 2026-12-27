@@ -18,7 +18,9 @@ import Bridge from "./Bridge";
 import Extensions from "./Extensions";
 import Garbage from "./Garbage";
 import Cloud from "./Cloud";
+import Chat from "./Chat";
 import Actions from "./Actions";
+import SettingsPage from "./SettingsPage";
 
 type CoreType = {
   Page: typeof Page;
@@ -41,7 +43,9 @@ type CoreType = {
   Extensions: typeof Extensions;
   Garbage: typeof Garbage;
   Cloud: typeof Cloud;
+  Chat: typeof Chat;
   Actions: typeof Actions;
+  SettingsPage: typeof SettingsPage;
   init(config: { rootURI: string }): void;
 };
 
@@ -66,7 +70,9 @@ const Core: CoreType = {
   Extensions,
   Garbage,
   Cloud,
+  Chat,
   Actions,
+  SettingsPage,
   init({ rootURI }: { rootURI: string }) {
     this.Page.init({ rootURI });
   },

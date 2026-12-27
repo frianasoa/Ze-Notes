@@ -1,10 +1,42 @@
-const { OS } = ChromeUtils.importESModule("chrome://zotero/content/osfile.mjs") as { OS: any };
 import ZPrefs from "../ZPrefs";
 import Ai from "../Ai";
 
+/** Told when there is no Tesseract on this computer. */
+export const MISSING =
+  "Tesseract was not found on this computer. It is the free program that reads the text in pictures.\n\n" +
+  "Install it: https://tesseract-ocr.github.io/tessdoc/Downloads.html\n" +
+  "If it is installed already, give its place in the settings of Ze Notes, under Tesseract.";
+
+/** Where Tesseract is on Windows when it was installed for one person only. */
+function ownfolders(): string[] {
+  const local = typeof Services === "undefined" ? "" : Services.env.get("LOCALAPPDATA");
+  return local ? ["Programs\\Tesseract-OCR", "Tesseract-OCR"].map((name) => `${local}\\${name}\\tesseract.exe`) : [];
+}
+
+/** The names of the languages in a folder of Tesseract's, or null when it is not there. */
+async function languagesin(folder: string): Promise<string[] | null> {
+  const files = await IOUtils.getChildren(folder).catch(() => null);
+  return (
+    files &&
+    files
+      .map((file) => PathUtils.filename(file))
+      .filter((name) => name.includes("traineddata") && !name.includes("osd."))
+      .map((name) => name.replace(".traineddata", ""))
+  );
+}
+
+/** The lines of the page end in the middle of sentences: a line that goes on with a small letter is joined to the one before. */
+export const joinlines = (text: string): string =>
+  text.replace(/([^\s.!?:;])[ \t]*\r?\n(?=\p{Ll})/gu, (_, last: string) => (last === "-" ? last : `${last} `));
+
 const Tessearct = {
-  run(filename: string, lang = "eng") {
-    const params = ["-l", lang];
+  /** The language of the texts to read: the one in the settings, else English. */
+  language(): string {
+    return String(ZPrefs.get("tesseract-language", "") || "eng");
+  },
+
+  run(filename: string, lang = "") {
+    const params = ["-l", lang || this.language()];
     return this.command(params, filename);
   },
 
@@ -22,10 +54,12 @@ const Tessearct = {
       "C:\\Program Files\\Tesseract-OCR\\tesseract.exe",
       "C:\\Program Files (x86)\\Tesseract-OCR\\tesseract.exe",
       "C:\\Tesseract-OCR\\tesseract.exe",
+      ...ownfolders(),
 
       // macOS paths
       "/opt/homebrew/bin/tesseract",
       "/usr/local/homebrew/bin/tesseract",
+      "/opt/local/bin/tesseract",
     ];
 
     for (const p of paths) {
@@ -42,38 +76,31 @@ const Tessearct = {
     return "";
   },
 
-  async folder() {
-    const exe = await this.getexe();
-    return OS.Path.dirname(exe);
+  /** Where its languages may be: beside the program on Windows, in "share" with Homebrew, MacPorts and Linux. */
+  async folders(): Promise<string[]> {
+    const place = PathUtils.parent(await this.getexe());
+    if (!place) return [];
+    const above = PathUtils.parent(place);
+    return [
+      PathUtils.join(place, "tessdata"),
+      ...(above ? [PathUtils.join(above, "share", "tessdata")] : []),
+      "/usr/share/tesseract-ocr/5/tessdata",
+      "/usr/share/tesseract-ocr/4.00/tessdata",
+    ];
   },
 
   async languages() {
-    let main = [];
-    let scripts = [];
     const entries: Record<string, string> = {};
-    const mainpath = PathUtils.join(await this.folder(), "tessdata");
-    const scriptpath = PathUtils.join(mainpath, "script");
-
-    const mainfiles = await IOUtils.getChildren(mainpath);
-    const scriptfiles = await IOUtils.getChildren(scriptpath);
-
-    for (const file of mainfiles) {
-      main.push(PathUtils.filename(file));
+    let main: string[] | null = null;
+    let scripts: string[] = [];
+    for (const folder of await this.folders()) {
+      main = await languagesin(folder);
+      if (!main) continue;
+      // Installed apart: often it is not there
+      scripts = (await languagesin(PathUtils.join(folder, "script"))) ?? [];
+      break;
     }
-    main = main
-      .filter((e) => e.includes("traineddata") && !e.includes("osd."))
-      .map((f) => {
-        return f.replace(".traineddata", "");
-      });
-
-    for (const file of scriptfiles) {
-      scripts.push(PathUtils.filename(file));
-    }
-    scripts = scripts
-      .filter((e) => e.includes("traineddata") && !e.includes("osd."))
-      .map((f) => {
-        return f.replace(".traineddata", "");
-      });
+    if (!main) throw new Error("The languages of Tesseract were not found.");
 
     for (const m of main) {
       entries[m] = this.langcodes()[m] || m;
@@ -92,12 +119,13 @@ const Tessearct = {
     return `${timestamp}-${randomPart}`;
   },
 
-  async command(params: string[], filepath: string): Promise<string> {
+  async command(params: string[], filepath: string): Promise<zty.OcrResult> {
     return new Promise(async (resolve, reject) => {
       try {
         const exe = await this.getexe();
+        if (!exe) return reject(new Error(MISSING));
         const filename = this.randomfilename();
-        let tempoutput = Zotero.File.pathToFile(Zotero.getTempDirectory().path + "\\annotation-cache-" + filename).path;
+        let tempoutput = PathUtils.join(Zotero.getTempDirectory().path, "annotation-cache-" + filename);
         if (filepath != null) {
           params = [filepath, tempoutput, ...params];
           tempoutput = tempoutput + ".txt";
@@ -109,13 +137,23 @@ const Tessearct = {
         const r = await Zotero.Utilities.Internal.exec(exe, params);
 
         let txt = await Zotero.File.getContentsAsync(tempoutput);
-        txt = (txt as string).split("\n\n").join("\n");
+        txt = joinlines(txt as string)
+          .split("\n\n")
+          .join("\n");
         txt = txt.split("  ").join(" ");
         const correctionProvider = ZPrefs.get("tesseract-correction-ai-model", "");
-        if (correctionProvider) {
-          txt = await Ai.correct(txt as string, correctionProvider);
+        if (correctionProvider && txt.trim()) {
+          try {
+            const corrected: unknown = (await Ai.correct(txt, correctionProvider)) ?? "";
+            if (typeof corrected !== "string") throw new Error("What came back was not text.");
+            if (!corrected.trim()) throw new Error("The answer was empty.");
+            txt = corrected;
+          } catch (error) {
+            // The text read is good without the correction: the caller shows it, and says why it is not corrected.
+            return resolve({ text: txt, notcorrected: { provider: correctionProvider, error } });
+          }
         }
-        resolve(txt);
+        resolve({ text: txt });
       } catch (error) {
         reject(error);
       }

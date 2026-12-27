@@ -5,6 +5,7 @@
  * the settings pane binds to it the same way it binds to every other field. The bridge is
  * off, closed to every origin and read-only until the user says otherwise.
  */
+import KeyStore from "../KeyStore";
 import ZPrefs from "../ZPrefs";
 
 export const PREF = {
@@ -88,6 +89,9 @@ export const REDACTED = "***";
 function truthy(value: unknown): boolean {
   return value === true || value === "true" || value === "TRUE" || value === "1";
 }
+
+/** The first token, while it is being saved. */
+let making: Promise<string> | null = null;
 
 export const BridgePrefs = {
   enabled(): boolean {
@@ -241,10 +245,15 @@ export const BridgePrefs = {
     return token;
   },
 
-  /** The token, creating one the first time it is needed. */
+  /**
+   * The token, creating one the first time it is needed. One that is saved but cannot be read now is
+   * kept, and given as "", which lets nobody in.
+   */
   async ensureToken(): Promise<string> {
     const existing = await this.token();
-    return existing || (await this.regenerateToken());
+    if (existing || KeyStore.isprotected(ZPrefs.get(PREF.token, ""))) return existing;
+    making ??= this.regenerateToken().finally(() => (making = null));
+    return making;
   },
 };
 

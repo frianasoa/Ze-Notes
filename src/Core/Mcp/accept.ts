@@ -1,5 +1,5 @@
 /**
- * Saving a pass without waiting for a review — AI zone. Only when the person has turned on
+ * Saving a pass without waiting for a review. Only when the person has turned on
  * "Highlight without review" in the settings (`prefs.ts`).
  *
  * The same save the Reading pass window does (`../Reading/index.ts`), on every passage of the pass.

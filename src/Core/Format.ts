@@ -3,6 +3,11 @@ import Utils from "./Utils";
 import ZPrefs from "./ZPrefs";
 
 const Format = {
+  /** The column of the notes and highlights without a tag. */
+  untaggedlabel(): string {
+    return String(ZPrefs.get("untagged-column-label", "") || "Untagged");
+  },
+
   zpaths(item: _ZoteroTypes.Items): string {
     if (item.isAttachment()) {
       return "";
@@ -14,7 +19,7 @@ const Format = {
       if (library.isGroup) {
         return {
           type: "file",
-          value: "zotero://open-pdf/library/" + item.libraryID + "/item/" + attachment.key,
+          value: "zotero://open-pdf/groups/" + library.groupID + "/items/" + attachment.key,
           key: attachment.key,
           filetype: attachment.attachmentContentType,
           id: attachment.id,
@@ -31,6 +36,7 @@ const Format = {
     });
   },
 
+  /** The year, or what was typed when there is none in it, such as "in press". */
   date(item: _ZoteroTypes.Items): string {
     const date =
       item.getField("date", true) ||
@@ -38,6 +44,8 @@ const Format = {
       item.getField("dateEnacted", true) ||
       item.getField("dateDecided", true) ||
       "n.d ";
+    // Zotero puts its own form first: "0000-00-00 in press"
+    if (date.startsWith("0000")) return date.substring(11).trim() || "n.d";
     return date.substring(0, 4).trim();
   },
 
@@ -123,9 +131,10 @@ const Format = {
   },
 
   async tagged(item: _ZoteroTypes.Items) {
-    const untaggedlabel = ZPrefs.get("untagged-column-label", "") || "Untagged";
+    const untaggedlabel = Format.untaggedlabel();
 
-    let data = {};
+    // Without a prototype: a tag can be called "__proto__"
+    let data = Object.create(null);
 
     // do not include item tags
     // data = await this.addnotes(data, item, item.getTags());
@@ -134,6 +143,8 @@ const Format = {
       const noteids = item.getNotes(false);
       for (const noteid of noteids) {
         const note = Zotero.Items.get(noteid);
+        // Erased while the table was being read
+        if (!note) continue;
         const tags = note.getTags();
         if (tags && tags.length > 0) {
           data = await this.addnotes(data, note, tags, item);
@@ -156,7 +167,7 @@ const Format = {
       const attachmentids = item.getAttachments(false);
       for (const attachmentid of attachmentids) {
         const attachment = Zotero.Items.get(attachmentid);
-        if (attachment.isFileAttachment()) {
+        if (attachment && attachment.isFileAttachment()) {
           const annotations = attachment.getAnnotations(false);
           for (const annotation of annotations) {
             const tags = annotation.getTags();

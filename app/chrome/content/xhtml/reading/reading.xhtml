@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- The reading pass's window — AI zone (see src/Core/Extensions.ts and src/Core/Reading/). -->
+<!-- The reading pass's window (see src/Core/Extensions.ts and src/Core/Reading/). -->
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
 <head>
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
@@ -21,29 +21,28 @@
   <p id="paper" class="muted"></p>
 
   <section id="ask">
+    <!-- Outside the fold, which can be closed: why the AI chosen before is not selected. -->
+    <p id="ai-gone" class="notice" role="status" hidden="hidden"></p>
     <!-- Every setting in one fold, so the review below has the room; open while there is no pass yet. -->
     <details id="settings-acc" class="accordion">
     <summary><span class="label">Settings</span> <span id="settings-summary" class="muted"></span></summary>
     <!-- Settings to use again (src/Core/Reading/history.ts, presets.ts): pinned, used here, used anywhere. -->
     <div id="presets-box" class="presets">
-      <p class="label" title="Offered in every Reading pass window: every collection, every selection, every PDF. Pin the form's settings, or a set used before.">Pinned settings <span class="muted">(in every Reading pass window)</span></p>
+      <p class="label">Pinned settings <span class="info" tabindex="0" title="Offered in every Reading pass window.">ⓘ</span></p>
       <ul id="presets"></ul>
-      <p class="label" title="The settings each Read used on this PDF, newest first. The window opens with the newest.">Used on this PDF before</p>
+      <p class="label">Used on this PDF <span class="info" tabindex="0" title="The settings of each pass, the newest first. The window opens with the newest.">ⓘ</span></p>
       <ul id="history-here"></ul>
-      <label class="switch small" title="Also lists the settings used in any other Reading pass window, with where. Hidden unless ticked, so it is not taken for this one's own.">
-        <input id="show-anywhere" type="checkbox" /> Show settings used elsewhere</label>
+      <label class="switch small">
+        <input id="show-anywhere" type="checkbox" /> Show those used elsewhere</label>
       <div id="history-anywhere-box" hidden="hidden">
-        <p class="label">Used anywhere</p>
+        <p class="label">Used elsewhere</p>
         <ul id="history-anywhere"></ul>
       </div>
     </div>
     <div id="no-provider" class="notice" hidden="hidden">
-      <p>
-        No AI is set up for Ze-Notes yet. Add an API key and a model for one of the providers, or a
-        Custom AI, in Ze-Notes' settings. Then press Check again.
-      </p>
+      <p>No AI is set up yet. <span class="info" tabindex="0" title="Add one in the settings, under My AIs, then check again.">ⓘ</span></p>
       <div class="actions">
-        <button id="settings-big" type="button" class="primary">Open Ze-Notes settings</button>
+        <button id="settings-big" type="button" class="primary">Open settings</button>
         <button id="recheck" type="button">Check again</button>
       </div>
     </div>
@@ -53,51 +52,40 @@
       <div id="provider" class="choices" role="radiogroup" aria-label="AI"></div>
       <p id="not-usable" class="muted small" hidden="hidden">
         <span id="not-usable-list"></span>
-        <button id="settings-small" type="button" class="link">Ze-Notes settings</button>
+        <button id="settings-small" type="button" class="link">Settings</button>
       </p>
     </fieldset>
     <!-- Claude only (src/Core/Reading/claude.ts): shown while Claude is the AI chosen. -->
     <fieldset id="claude-box" hidden="hidden">
-      <legend>Thinking <span class="muted">(Claude only)</span></legend>
+      <legend>Thinking </legend>
       <div id="thinking" class="choices" role="radiogroup" aria-label="Thinking"></div>
-      <p class="small"><button id="claude-hint-toggle" type="button" class="link">What do these mean?</button></p>
-      <div id="claude-hint" class="notice small claude-hint" hidden="hidden"></div>
     </fieldset>
     <!-- Shown when columns are grouped by namespace (src/Core/Namespaces/). -->
     <fieldset id="namespace-box" hidden="hidden">
-      <legend title="Put before each column's name in the tag: “Study1:Results” is the column “Results” of “Study1”.">Namespace <span class="muted">ⓘ</span></legend>
+      <legend>Namespace <span class="info" tabindex="0" title="Put before each column's name in the tag: “Study1:Results” is the column “Results” of “Study1”.">ⓘ</span></legend>
       <div id="namespace" class="choices" role="radiogroup" aria-label="Namespace"></div>
     </fieldset>
-    <label>Columns <span class="muted">(comma-separated; each becomes a tag, and so a column of the table)</span>
+    <label>Columns <span class="info" tabindex="0" title="Separated by commas. Each is a tag, and a column of the table.">ⓘ</span>
       <input id="columns" type="text" />
     </label>
     <label>What to look for
       <textarea id="instruction" rows="3"></textarea>
     </label>
     <fieldset>
-      <legend>Comments</legend>
-      <p class="muted small">
-        Each comment is in Ze-Notes' parts. A summary of what the passage says is always there; a
-        paraphrase and a translation of the quote can be added below it.
-      </p>
+      <legend>Comments <span class="info" tabindex="0" title="The summary says what the passage says. A paraphrase and a translation of the quote can follow it.">ⓘ</span></legend>
       <div class="choices">
-        <label><input type="checkbox" checked="checked" disabled="disabled" /> <span>[[Summary]]</span></label>
-        <label><input id="paraphrase" type="checkbox" /> <span>[[Paraphrase]]</span></label>
-        <label><input id="translation" type="checkbox" /> <span>[[Translation]]</span></label>
+        <label><input type="checkbox" checked="checked" disabled="disabled" /> <span>Summary</span></label>
+        <label><input id="paraphrase" type="checkbox" /> <span>Paraphrase</span></label>
+        <label><input id="translation" type="checkbox" /> <span>Translation</span></label>
       </div>
-      <label class="inline">Writing language <input id="language" type="text" size="16" /></label>
+      <label class="inline">Language <input id="language" type="text" size="16" /></label>
     </fieldset>
     <fieldset>
-      <legend>This window</legend>
+      <legend>This window <span class="info" tabindex="0" title="From the next time it is opened.">ⓘ</span></legend>
       <div id="window-mode" class="choices" role="radiogroup" aria-label="This window"></div>
-      <p class="muted small">Takes effect the next time this window opens.</p>
     </fieldset>
     <p class="small"><button id="save-preset" type="button" class="link">Pin these settings…</button></p>
-    <p class="muted">
-      The text of this PDF is sent to the AI you choose. Every quote it proposes is checked against
-      the page, and one that is not in the PDF word for word is never saved. Nothing is saved
-      until you press Save.
-    </p>
+    <p class="muted small">The text of the PDF is sent to the AI. <span class="info" tabindex="0" title="Each quote is looked for in the PDF: one that is not there word for word is never saved. Nothing is saved until you press Save.">ⓘ</span></p>
     <div class="actions">
       <button id="run" type="button" class="primary">Read this PDF</button>
       <span id="status" class="muted" role="status"></span>
@@ -108,11 +96,7 @@
   <!-- The passes and the open pass each fold apart, so either can be put away to focus on the rest. -->
   <section id="passes-box" hidden="hidden">
     <details id="passes-acc" class="accordion" open="open">
-    <summary><span class="label">Passes on this PDF</span> <span id="passes-count" class="muted"></span></summary>
-    <p class="muted small">
-      Every pass is kept with the settings it ran with. Open one to save more of it, change or
-      delete its highlights, or add a deleted one back.
-    </p>
+    <summary><span class="label">Passes on this PDF</span> <span id="passes-count" class="muted"></span> <span class="info" tabindex="0" title="Each pass is kept with its settings. Open one to save its highlights, change them or delete them.">ⓘ</span></summary>
     <div id="passes" class="passes" role="radiogroup" aria-label="Passes on this PDF"></div>
     </details>
   </section>
@@ -120,38 +104,34 @@
   <section id="review" hidden="hidden">
     <details id="review-acc" class="accordion" open="open">
     <summary><span id="summary" class="label"></span></summary>
-    <p class="muted small">
-      <span id="run-info"></span>
+    <div class="toolbar">
+      <label class="switch"><input id="select-all" type="checkbox" /> Select all</label>
+      <div id="filter" class="choices" role="radiogroup" aria-label="Show"></div>
+      <label class="switch"><input id="allow-edit" type="checkbox" /> Edit saved <span class="info" tabindex="0" title="Change or delete highlights already saved in Zotero.">ⓘ</span></label>
       <button id="show-settings" type="button" class="link">Settings used</button>
-    </p>
+    </div>
     <div id="settings-box" class="notice" hidden="hidden">
       <dl id="settings"></dl>
       <div class="actions">
-        <button id="use-settings" type="button">Use these settings</button>
-        <button id="save-settings" type="button">Pin them…</button>
+        <button id="use-settings" type="button">Use</button>
+        <button id="save-settings" type="button">Pin…</button>
       </div>
     </div>
-    <div class="toolbar">
-      <label class="switch"><input id="select-all" type="checkbox" /> Select all shown</label>
-      <div id="filter" class="choices" role="radiogroup" aria-label="Show"></div>
-      <label class="switch"><input id="allow-edit" type="checkbox" /> Allow editing saved highlights</label>
-    </div>
     <div id="problems-box" class="notice" hidden="hidden">
-      <p>Some of the reading did not work:</p>
+      <p>Not read:</p>
       <ul id="problems"></ul>
     </div>
     <ol id="found"></ol>
     <details id="missing-box" hidden="hidden">
-      <summary id="missing-summary"></summary>
-      <p class="muted">The AI gave these, but they are not in the PDF word for word, so they cannot be highlighted.</p>
+      <summary><span id="missing-summary"></span> <span class="info" tabindex="0" title="The AI proposed these, but they are not in the PDF word for word: they cannot be highlighted.">ⓘ</span></summary>
       <ul id="missing"></ul>
     </details>
     </details>
   </section>
 
   <footer>
-    <button id="save" type="button" class="primary" disabled="disabled">Save to Zotero</button>
-    <button id="delete" type="button" hidden="hidden">Delete from the PDF</button>
+    <button id="save" type="button" class="primary" disabled="disabled">Save</button>
+    <button id="delete" type="button" hidden="hidden">Delete</button>
     <button id="close" type="button">Close</button>
     <span id="result" role="status"></span>
   </footer>

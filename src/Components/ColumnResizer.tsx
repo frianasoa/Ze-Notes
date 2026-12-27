@@ -9,6 +9,11 @@ type ColumnResizerProps = {
 let previousX = 0;
 let currentX = 0;
 let currentElementWidth = 0;
+/** From the border to where it was taken, so that it does not jump under the pointer. */
+let grabbedAt = 0;
+
+/** In pixels, of the place where the border can be taken: inside its cell, as the next cell covers what is outside. */
+const GRAB_WIDTH = 8;
 
 const resizeColumn = (td: HTMLTableCellElement, width: number) => {
   const columnIndex = td.cellIndex;
@@ -26,10 +31,20 @@ const handleMouseMove = (event: any) => {
   event.preventDefault();
 };
 
+/** A border let go over a title changes the widths only: the title would take it for a column to move. */
+const handleDrop = (event: DragEvent) => {
+  event.preventDefault();
+  event.stopPropagation();
+};
+
 const handleDragStart = (event: React.DragEvent<HTMLDivElement>) => {
   const window = event.view;
   const document = window.document;
+  const cell = event.currentTarget.closest("td, th");
+  currentX = event.clientX;
+  grabbedAt = cell ? currentX - cell.getBoundingClientRect().right : 0;
   document.addEventListener("dragover", handleMouseMove);
+  document.addEventListener("drop", handleDrop, true);
 };
 
 const handleDrag = (event: React.DragEvent<HTMLDivElement>) => {
@@ -39,8 +54,6 @@ const handleDrag = (event: React.DragEvent<HTMLDivElement>) => {
   const td = cursor.closest("td") as HTMLTableCellElement;
   const th = cursor.closest("th") as HTMLTableCellElement;
 
-  const cursorleft = cursor.getBoundingClientRect().left;
-
   if (td) {
     target = td;
   } else if (th) {
@@ -49,8 +62,14 @@ const handleDrag = (event: React.DragEvent<HTMLDivElement>) => {
 
   if (target) {
     const currentWidth = target.style.width ? parseInt(target.style.width, 10) : target.offsetWidth;
-    const delta = currentX - cursorleft;
-    const currentCellWidth = target.style.width ? parseInt(target.style.width, 10) : target.offsetWidth;
+    const delta = currentX - grabbedAt - target.getBoundingClientRect().right;
+    // The title sets the width of the column: that of a cell, whose padding is not the same, would make it jump
+    const title = (target.closest("table") as HTMLTableElement | null)?.tHead?.lastElementChild?.children[
+      target.cellIndex
+    ] as HTMLElement | undefined;
+    const sized = title ?? target;
+    const shownWidth = sized.ownerDocument.defaultView?.getComputedStyle(sized)?.width ?? "";
+    const currentCellWidth = parseInt(sized.style.width || shownWidth, 10);
     const width = currentCellWidth + delta;
     resizeColumn(target, width);
     previousX = currentX;
@@ -66,6 +85,7 @@ const handleDragEnd = (event: React.DragEvent<HTMLDivElement>, context: any) => 
   const window = event.view;
   const document = window.document;
   document.removeEventListener("dragover", handleMouseMove);
+  document.removeEventListener("drop", handleDrop, true);
 
   if (currentElementWidth > 0) {
     const key = "column-width/" + context?.collectionid + "/" + target.dataset.column;
@@ -94,8 +114,11 @@ const ColumnResizer: React.FC<ColumnResizerProps> = ({ item }) => {
       className="no-export"
       style={{
         position: "absolute",
-        right: "-5px",
-        width: "5px",
+        // Without it, it starts under the padding, and covers the top of the cell below
+        top: 0,
+        // On the line itself too
+        right: "-1px",
+        width: `${GRAB_WIDTH}px`,
         height: "100%",
         cursor: "col-resize",
         backgroundColor: "transparent",

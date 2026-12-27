@@ -25,6 +25,7 @@ globalThis.Zotero = {
     get: () => ({ editable: true, filesEditable: true, waitForDataLoad: async () => {} }),
   },
   Collections: {
+    getByLibrary: () => [],
     get: (id) => collections.get(id),
     getByLibraryAndKey: (_, key) => [...collections.values()].find((c) => c.key === key) ?? false,
   },
@@ -53,6 +54,8 @@ globalThis.Zotero = {
     isValidForType: (id, type) => !(type === 2 && FIELDS[id - 1] === "publicationTitle"),
     getFieldIDFromTypeAndBase: (type, base) =>
       type === 4 && FIELDS.indexOf(OF_LAW[typeof base === "number" ? FIELDS[base - 1] : base]) + 1,
+    getBaseIDFromTypeAndField: (type, id) =>
+      type === 4 && FIELDS.indexOf(Object.keys(OF_LAW).find((base) => OF_LAW[base] === FIELDS[id - 1])) + 1,
     getItemTypeFields: () => [1, 2, 4, 6],
   },
   CreatorTypes: {
@@ -163,7 +166,10 @@ function item(r, inCollections) {
     isRegularItem: () => true,
     isPDFAttachment: () => false,
     isAttachment: () => false,
-    getField: (f, _, base) => r[(base && r.itemType === "statute" && OF_LAW[f]) || f] ?? "",
+    getField: (f, _, base) => {
+      const name = typeof f === "number" ? FIELDS[f - 1] : f;
+      return r[(base && r.itemType === "statute" && OF_LAW[name]) || name] ?? "";
+    },
     getCreators: () => r.creators ?? [],
     getCollections: () => inCollections,
     addToCollection: (c) => void (inCollections.includes(c) || inCollections.push(c)),
@@ -251,6 +257,109 @@ test("a check adds nothing", async () => {
   const answer = await call("ris_import", { ris: "x", only_check: true });
   assert.match(answer, /^Checked only, nothing added\. 1 of 2[^]*1\. .*: new\.\n2\. .*the same as one above/);
   assert.deepEqual([saves, told.length], [0, 0]);
+});
+
+const check = async (...references) => {
+  parsed = references;
+  const answer = await call("ris_import", { ris: "x", only_check: true });
+  assert.equal(saves, 0);
+  return answer;
+};
+
+test("a check says which new references look like one there is, and an import adds them all the same", async () => {
+  const held = item(ref("Elders in the classroom", { date: "2019" }), [1]);
+  const list = [ref("Elders in the classroom: A study"), ref("Elders in the Classroom"), ref("Roofs and benches")];
+  const at = `Rakoto (2019): Elders in the classroom [1/${held.key}]`;
+  assert.equal(
+    await check(...list),
+    [
+      "Checked only, nothing added. 3 of 3 references would be. 2 of them look like another one: ask the researcher before adding.",
+      "1. Rakoto (2021): Elders in the classroom: A study: new.",
+      `   looks like ${at} (similar title)`,
+      "2. Rakoto (2021): Elders in the Classroom: new.",
+      `   looks like ${at} (same title, another year)`,
+      "   looks like number 1 of this list (similar title)",
+      "3. Rakoto (2021): Roofs and benches: new.",
+    ].join("\n"),
+  );
+  parsed = list;
+  const added = await call("ris_import", { ris: "x" });
+  assert.match(added, /^3 of 3 references added/);
+  assert.doesNotMatch(added, /looks? like/);
+});
+
+test("one that looks alike outside the collections allowed is named only when the library may be listed", async () => {
+  const closed = item(ref("Unpublished chapter", { date: "2018" }), [2]);
+  const unnamed = await check(ref("Unpublished chapter"));
+  assert.match(
+    unnamed,
+    /\n {3}looks like one in the library, outside the collections you may use \(same title, another/,
+  );
+  assert.ok(!unnamed.includes(closed.key) && !unnamed.includes("2018"));
+  globalThis.__z.set("mcp-can-list", true);
+  assert.ok((await check(ref("Unpublished chapter"))).includes(`Rakoto (2018): Unpublished chapter [1/${closed.key}]`));
+});
+
+test("what is in the trash, or kept by Ze-Notes itself, is not said to look alike", async () => {
+  globalThis.__z.set("mcp-can-list", true);
+  globalThis.__z.set("ai-collection", "CLOSED22");
+  item(ref("Elders in the classroom", { date: "2019" }), [2]);
+  item(ref("Elders in the classroom", { date: "2018" }), [1]).deleted = true;
+  assert.equal(
+    await check(ref("Elders in the classroom")),
+    "Checked only, nothing added. 1 of 1 reference would be.\n1. Rakoto (2021): Elders in the classroom: new.",
+  );
+});
+
+test("a reference there already is told what it lacks, under its own names, and nothing is filled in", async () => {
+  const held = item(ref("Elders", { DOI: "" }), [1]);
+  const law = item({ itemType: "statute", nameOfAct: "Loi 2022-018", DOI: "10.5555/law" }, [1]);
+  const full = ref("Elders", { DOI: "10.1/a", publicationTitle: "Journal\nof schools", publisher: " ", extra: "x" });
+  const answer = await check(full, { itemType: "journalArticle", title: "Loi 18", DOI: "10.5555/law", date: "2022" });
+  assert.equal(
+    answer.split("\n").slice(1).join("\n"),
+    [
+      `1. Rakoto (2021): Elders: left out, there already [1/${held.key}].`,
+      "   empty there, given here: DOI: 10.1/a",
+      "   empty there, given here: publicationTitle: Journal / of schools",
+      `2. (2022): Loi 18: left out, there already [1/${law.key}].`,
+      "   empty there, given here: dateEnacted: 2022",
+    ].join("\n"),
+  );
+  assert.equal(held.getField("DOI"), "");
+  // One reference by itself has no check, so it is told at once.
+  parsed = [full];
+  assert.match(await call("item_add", { identifier: "10.1/a" }), /there already[^]*DOI: 10\.1\/a/);
+});
+
+test("what one outside the collections allowed lacks is not told", async () => {
+  item(ref("Unpublished chapter"), [2]);
+  const rich = ref("Unpublished chapter", { DOI: "10.1/a" });
+  assert.doesNotMatch(await check(rich), /empty there/);
+  globalThis.__z.set("mcp-can-list", true);
+  assert.match(await check(rich), /empty there, given here: DOI: 10\.1\/a/);
+});
+
+test("a check that has much to say is given in parts", async () => {
+  const rich = (i) => Object.fromEntries(FIELDS.slice(3, 6).map((f) => [f, `${f} ${i} `.repeat(300)]));
+  const list = Array.from({ length: 100 }, (_, i) => ref(`Paper ${i}`, { DOI: `10.1/${i}` }));
+  for (const r of list) item(r, [1]);
+  const answer = await check(...list.map((r, i) => ({ ...r, ...rich(i) })));
+  const [, end] = /\(1 to (\d+) of 100\. For more, ask again with start/.exec(answer) ?? [];
+  assert.ok(Number(end) > 20 && Number(end) < 100, answer.slice(-200));
+  assert.ok(answer.includes(`0 of ${end} references would be`) && answer.length < 60000);
+});
+
+test("a check stays quick in a library of thousands", async () => {
+  const words = "school elders teacher village kinship ritual roof bench policy reform rural island".split(" ");
+  const title = (i) => Array.from({ length: 9 }, (_, k) => words[(i * (k + 3) + ((i / 7) | 0) * k) % 12]).join(" ");
+  const by = (i) => [{ lastName: `Name${i % 400}`, creatorType: "author" }];
+  for (let i = 0; i < 5000; i++) item(ref(`${title(i)} no ${i}`, { creators: by(i) }), [1]);
+  const start = performance.now();
+  await check(...Array.from({ length: 100 }, (_, i) => ref(`${title(i * 31)}: a study`, { creators: by(i * 31) })));
+  const took = performance.now() - start;
+  if (process.env.SHOW_TIME) console.log(`5,000 papers, 100 references: ${took.toFixed(0)} ms`);
+  assert.ok(took < 3000, `${took} ms`);
 });
 
 test("one held outside the collections allowed is not added, nor is its key told", async () => {

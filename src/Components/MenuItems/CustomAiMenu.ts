@@ -5,7 +5,7 @@ import MenuUtils from "./MenuUtils";
 const CustomAiMenu = {
   show(context: any, event: React.MouseEvent<HTMLElement, MouseEvent>, params: any) {
     const target = event.currentTarget || event.target;
-    CustomAI.settinglist().then((settings) => {
+    CustomAI.menulist().then((settings) => {
       if (Object.keys(settings).length > 0) {
         MenuUtils.aidata(context, target);
       }

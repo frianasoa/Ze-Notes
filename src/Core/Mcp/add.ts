@@ -1,5 +1,5 @@
 /**
- * Adding references, PDFs and collections to the Zotero library, and sorting papers — AI zone.
+ * Adding references, PDFs and collections to the Zotero library, and sorting papers.
  *
  * References are first read without saving anything (Zotero's own translators: a DOI looked up, an
  * RIS parsed), compared with what the library holds, and only the new ones are saved, with Zotero's
@@ -10,8 +10,11 @@
  * other. ZotMoov does so by making a new attachment and erasing the first, some seconds later. Ze-Notes
  * keeps reading passes by the attachment's key, so `attachPdf` waits until that is done.
  */
+import AiLibrary from "../AiLibrary";
 import { fold } from "../Reading/locate";
 import { turns } from "../Reading/turns";
+import { alike, byCloseness, likeness } from "./near";
+import type { Alike } from "./near";
 import { ToolError } from "./protocol";
 
 /** On everything added here, so it can be found, checked and taken out in Zotero. */
@@ -54,13 +57,14 @@ export interface Person {
   last: string;
 }
 
+/** A field as this type has it: it can have a name of its own, as a chapter's publicationTitle is its bookTitle. */
+const ownField = (typeID: number, id: number | false): number | false =>
+  id && (Z.ItemFields.getFieldIDFromTypeAndBase(typeID, id) || (Z.ItemFields.isValidForType(id, typeID) && id));
+
 /** The id of a field as this type has it, refused when it has none of that name. */
 export function fieldFor(type: string, name: string): number {
   const typeID: number = Z.ItemTypes.getID(type);
-  const id: number | false = Z.ItemFields.getID(name);
-  // A type can have a name of its own for a field: a chapter's publicationTitle is its bookTitle.
-  const own: number | false =
-    id && (Z.ItemFields.getFieldIDFromTypeAndBase(typeID, id) || (Z.ItemFields.isValidForType(id, typeID) && id));
+  const own = ownField(typeID, Z.ItemFields.getID(name));
   if (own) return own;
   const names = Z.ItemFields.getItemTypeFields(typeID).map((f: number) => Z.ItemFields.getName(f));
   throw new ToolError(`A ${type} has no field "${name}". It has: ${names.join(", ")}.`);
@@ -154,23 +158,31 @@ export function baseOf(reference: Reference, base: "title" | "date"): string {
 
 const yearOf = (date: unknown): string => /\b(1[5-9]|20)\d\d\b/.exec(String(date ?? ""))?.[0] ?? "";
 
+const wordsOfReference = (r: Reference): { title: string; author: string; year: string } => ({
+  title: baseOf(r, "title"),
+  author: String(r["creators"]?.[0]?.lastName ?? r["creators"]?.[0]?.name ?? ""),
+  year: yearOf(baseOf(r, "date")),
+});
+
 const marksOfReference = (r: Reference): string[] =>
   marksOf({
     doi: String(r["DOI"] ?? ""),
     // A chapter carries its book's ISBN, which does not make two chapters one.
     isbn: r["itemType"] === "book" ? String(r["ISBN"] ?? "") : "",
-    title: baseOf(r, "title"),
-    author: String(r["creators"]?.[0]?.lastName ?? r["creators"]?.[0]?.name ?? ""),
-    year: yearOf(baseOf(r, "date")),
+    ...wordsOfReference(r),
   });
+
+const wordsOfItem = (item: any): { title: string; author: string; year: string } => ({
+  title: String(item.getField("title", false, true) || ""),
+  author: String(item.getCreators()[0]?.lastName ?? ""),
+  year: yearOf(item.getField("date", true, true)),
+});
 
 const marksOfItem = (item: any): string[] =>
   marksOf({
     doi: String(item.getField("DOI") || ""),
     isbn: item.itemType === "book" ? String(item.getField("ISBN") || "") : "",
-    title: String(item.getField("title", false, true) || ""),
-    author: String(item.getCreators()[0]?.lastName ?? ""),
-    year: yearOf(item.getField("date", true, true)),
+    ...wordsOfItem(item),
   });
 
 /** What becomes of one reference: to add, or the same as an item there is, or as one earlier in the list. */
@@ -185,7 +197,7 @@ export async function compare(references: Reference[], libraryID: number): Promi
   const learn = (work: Known): void =>
     work.marks.forEach((mark) => known.set(mark, [...(known.get(mark) ?? []), work]));
   for (const item of (await Zotero.Items.getAll(libraryID, true)) as any[]) {
-    if (item.isRegularItem() && !item.deleted) learn({ marks: marksOfItem(item), item });
+    if (item.isRegularItem() && !item.deleted && !AiLibrary.isRecord(item)) learn({ marks: marksOfItem(item), item });
   }
   return references.map((reference) => {
     const marks = marksOfReference(reference);
@@ -195,6 +207,53 @@ export async function compare(references: Reference[], libraryID: number): Promi
     learn({ marks });
     return { status: "new", reference };
   });
+}
+
+/** One that a new reference looks like: an item there is, or an earlier reference of the list, by its place. */
+export type Near = { how: Alike } & ({ item: any } | { place: number });
+
+/** For each new reference, those it looks like without being known for the same, the closest first. */
+export async function resembling(compared: Compared[], libraryID: number): Promise<Map<Reference, Near[]>> {
+  const items = ((await Zotero.Items.getAll(libraryID, true)) as any[])
+    .filter((item) => item.isRegularItem() && !item.deleted)
+    .map((item) => ({ item, like: likeness(wordsOfItem(item)) }));
+  const earlier: { place: number; like: ReturnType<typeof likeness> }[] = [];
+  const found = new Map<Reference, Near[]>();
+  compared.forEach(({ status, reference }, place) => {
+    if (status !== "new") return;
+    const like = likeness(wordsOfReference(reference));
+    const near: Near[] = [];
+    for (const other of [...items, ...earlier]) {
+      const how = alike(like, other.like);
+      if (how) near.push("item" in other ? { how, item: other.item } : { how, place: other.place });
+    }
+    earlier.push({ place, like });
+    if (near.length) found.set(reference, near.sort(byCloseness));
+  });
+  return found;
+}
+
+/** About how a record was fetched, not about the work. */
+const NOT_OF_THE_WORK = ["accessDate", "libraryCatalog"];
+
+/** What a reference gives that an item there is has empty, as [name of the field for that item, value]. */
+export function missingIn(item: any, reference: Reference): [string, string][] {
+  const typeID: number | false = Z.ItemTypes.getID(reference["itemType"]);
+  const itemTypeID: number = Z.ItemTypes.getID(item.itemType);
+  const missing = new Map<string, string>();
+  for (const [name, value] of Object.entries(reference)) {
+    const id: number | false = Z.ItemFields.getID(name);
+    if (!id || NOT_OF_THE_WORK.includes(name) || !["string", "number"].includes(typeof value)) continue;
+    // By the name all types share, when this type's own is given.
+    const own = ownField(itemTypeID, (typeID && Z.ItemFields.getBaseIDFromTypeAndField(typeID, id)) || id);
+    const given = String(value).trim();
+    if (own && given && !String(item.getField(own) || "").trim()) missing.set(Z.ItemFields.getName(own), given);
+  }
+  const people = ((reference["creators"] ?? []) as any[])
+    .map((c) => [c.lastName ?? c.name, c.firstName].filter(Boolean).join(", "))
+    .filter(Boolean);
+  if (people.length && item.getCreators().length === 0) missing.set("creators", people.join("; "));
+  return [...missing];
 }
 
 // --- Saving -----------------------------------------------------------------------------------------
@@ -226,7 +285,7 @@ export async function saveReferences(references: Reference[], collection: any): 
 export async function collectionIn(parent: any, name: string): Promise<{ collection: any; made: boolean }> {
   const there = parent
     .getChildCollections(false)
-    .find((c: any) => !c.deleted && String(c.name).trim().toLowerCase() === name.toLowerCase());
+    .find((c: any) => !c.deleted && !AiLibrary.holds(c) && String(c.name).trim().toLowerCase() === name.toLowerCase());
   if (there) return { collection: there, made: false };
   if (!Z.Libraries.get(parent.libraryID)?.editable) throw new ToolError("That library cannot be edited.");
   const collection = new Z.Collection({ name, libraryID: parent.libraryID, parentID: parent.id });

@@ -1,5 +1,5 @@
 /**
- * Finding a quote on a PDF page, word for word, and where it sits — AI zone.
+ * Finding a quote on a PDF page, word for word, and where it sits.
  *
  * An AI proposes quotes; this decides whether each one is really in the paper and, when it is,
  * returns the rectangles a highlight needs. A quote that is not on any page is not found, and

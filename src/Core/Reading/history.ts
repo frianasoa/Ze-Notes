@@ -1,5 +1,5 @@
 /**
- * The settings used before, per selection and anywhere — AI zone.
+ * The settings used before, per selection and anywhere.
  *
  * Every Read (or Send, for a Claude batch) records the settings it ran with, in Ze-Notes' own
  * database (`../Prefs.ts`):

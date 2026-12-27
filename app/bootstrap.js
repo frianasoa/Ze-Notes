@@ -43,6 +43,7 @@ async function startup({ id, version, rootURI }) {
 
 function onMainWindowLoad({ window }) {
 	AppBase.addToWindow(window);
+	AppBase.addMenus(window);
 }
 
 function onMainWindowUnload({ window }) {

@@ -1,10 +1,11 @@
 /**
- * What the person has allowed AI programs to do — AI zone.
+ * What the person has allowed AI programs to do.
  *
  * Apart from the browser bridge's settings in every way: its own switch, port, token and list. Off
  * at first, with no collection allowed. Read live on each request, so a change is in force at once.
  */
 import { constantTimeEquals } from "../Bridge/security";
+import KeyStore from "../KeyStore";
 import ZPrefs from "../ZPrefs";
 
 export const DEFAULT_PORT = 23121;
@@ -19,6 +20,7 @@ const PREF = {
   autoAccept: "mcp-auto-accept",
   canAdd: "mcp-can-add",
   canEdit: "mcp-can-edit",
+  canEditAll: "mcp-can-edit-all",
 } as const;
 
 export interface CollectionRef {
@@ -30,6 +32,9 @@ const isOn = (key: string): boolean => {
   const value: unknown = ZPrefs.get(key, false);
   return value === true || value === "true";
 };
+
+/** The first token, while it is being saved. */
+let making: Promise<string> | null = null;
 
 export const McpPrefs = {
   enabled: (): boolean => isOn(PREF.enabled),
@@ -43,8 +48,11 @@ export const McpPrefs = {
   /** Whether all of My Library may be searched, for the papers' details alone. */
   canList: (): boolean => isOn(PREF.canList),
 
-  /** Whether the details of references in the collections allowed may be corrected. */
+  /** Whether corrections may be proposed for references in the collections allowed. */
   canEdit: (): boolean => isOn(PREF.canEdit),
+
+  /** Whether they may be for any paper of My Library: only one that may be listed is known to a program. */
+  canEditAll: (): boolean => isOn(PREF.canEditAll) && isOn(PREF.canEdit) && isOn(PREF.canList),
 
   port(): number {
     const port = parseInt(String(ZPrefs.get(PREF.port, DEFAULT_PORT)), 10);
@@ -66,7 +74,8 @@ export const McpPrefs = {
 
   /**
    * Papers a program put in a collection allowed from elsewhere in the library, as `library/KEY`.
-   * Else it could correct any paper there is by adding it first: `editing.ts` leaves these alone.
+   * Else it could correct any paper there is by adding it first: `editing.ts` leaves these alone, unless
+   * papers outside the collections allowed may be corrected too.
    */
   broughtIn(): string[] {
     try {
@@ -98,8 +107,12 @@ export const McpPrefs = {
     return token;
   },
 
+  /** Made the first time. One that is saved but cannot be read now is kept, and given as "", which lets nobody in. */
   async token(): Promise<string> {
-    return (await ZPrefs.getb(PREF.token, "")) || (await this.newToken());
+    const token = await ZPrefs.getb(PREF.token, "");
+    if (token || KeyStore.isprotected(ZPrefs.get(PREF.token, ""))) return token;
+    making ??= this.newToken().finally(() => (making = null));
+    return making;
   },
 
   async tokenIs(offered: string): Promise<boolean> {

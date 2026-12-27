@@ -17,6 +17,7 @@
  * (`untagged-column-label`). They are emitted under the key `""`, so a collection that
  * happens to have a real tag called "Untagged" still round-trips.
  */
+import Columns from "../Columns";
 import Data from "../Data";
 import TablePrefs from "../TablePrefs";
 import ZPrefs from "../ZPrefs";
@@ -164,10 +165,6 @@ function toCell(entry: Record<string, any>): MatrixCell | null {
 
 /**
  * Builds the payload for one collection.
- *
- * `Data.items()` writes to its own module-level `Data.collectionID` as a side effect; the
- * open table can be doing the same at the same moment, so nothing here reads it — the
- * collection is carried through explicitly instead.
  */
 export async function buildMatrix(collection: any): Promise<Matrix> {
   const collectionID = String(collection.id);
@@ -177,6 +174,7 @@ export async function buildMatrix(collection: any): Promise<Matrix> {
     collection: { id: collection.id, name: collection.name, key: collection.key },
   });
 
+  Columns.remember(collectionID, rawRows as Record<string, any>[]);
   const order = toTagList(await TablePrefs.get(collectionID, "column-sort-key", "[]"));
   const hidden = new Set(toTagList(await TablePrefs.get(collectionID, "hide-key", "[]")));
   const colours = parseJson(await TablePrefs.get(collectionID, "column-bgcolor", "{}"), {}) as Record<string, string>;
@@ -188,7 +186,8 @@ export async function buildMatrix(collection: any): Promise<Matrix> {
     const itemKey: string | null = rawRow["key"]?.[0]?.text ?? null;
     const item = itemKey ? Zotero.Items.get(rawRow["itemid"]?.[0]?.text) : null;
 
-    const cells: Record<string, MatrixCell[]> = {};
+    // Without a prototype: a tag can be called "constructor" or "__proto__"
+    const cells: Record<string, MatrixCell[]> = Object.create(null);
     for (const field of Object.keys(rawRow)) {
       if (NATIVE_FIELDS.has(field)) continue;
       const entries = rawRow[field];

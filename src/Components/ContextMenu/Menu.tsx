@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import MenuItem from "./MenuItem";
 import styles from "./Menu.module.css";
 import ZPrefs from "../../Core/ZPrefs";
+import { useTableWindow } from "../DataContext";
 
 type MenuProps = {
   items: Record<string, zty.ContextMenuData>;
@@ -11,6 +12,7 @@ type MenuProps = {
 };
 
 const Menu: React.FC<MenuProps> = ({ items, targetSelector, handleClick, handleClose }) => {
+  const win = useTableWindow();
   const [isContextMenuVisible, setContextMenuVisible] = useState(false);
   const [contextMenuPosition, setContextMenuPosition] = useState({ x: 0, y: 0 });
   const [fontSize, setFontSize] = useState<string | number>("0.95em");
@@ -34,9 +36,9 @@ const Menu: React.FC<MenuProps> = ({ items, targetSelector, handleClick, handleC
       }
     };
 
-    window.addEventListener("click", handleClickOutside);
-    return () => window.removeEventListener("click", handleClickOutside);
-  }, [handleClose]);
+    win.addEventListener("click", handleClickOutside);
+    return () => win.removeEventListener("click", handleClickOutside);
+  }, [handleClose, win]);
 
   // Handle right-click to open the context menu
   const handleContextMenu = useCallback(
@@ -73,11 +75,11 @@ const Menu: React.FC<MenuProps> = ({ items, targetSelector, handleClick, handleC
     if (isContextMenuVisible && contextMenuRef.current) {
       const menuWidth = contextMenuRef.current.offsetWidth;
       const menuHeight = contextMenuRef.current.offsetHeight;
-      const viewportWidth = window.innerWidth;
-      const viewportHeight = window.innerHeight;
+      const viewportWidth = win.innerWidth;
+      const viewportHeight = win.innerHeight;
 
       // Account for the scrollbar width
-      const scrollbarWidth = viewportWidth - document.documentElement.clientWidth;
+      const scrollbarWidth = viewportWidth - win.document.documentElement.clientWidth;
 
       let adjustedX = contextMenuPosition.x;
       let adjustedY = contextMenuPosition.y;
@@ -96,14 +98,14 @@ const Menu: React.FC<MenuProps> = ({ items, targetSelector, handleClick, handleC
       setAdjustedPosition({ x: adjustedX, y: adjustedY });
     }
     setFontSize(ZPrefs.get("contextmenu-font-size", "0.95") + "em");
-  }, [isContextMenuVisible, contextMenuPosition]);
+  }, [isContextMenuVisible, contextMenuPosition, win]);
 
   // Add event listener for right-click (context menu): on the page, as cells may be drawn again later
   useEffect(() => {
-    const page = window.document;
+    const page = win.document;
     page.addEventListener("contextmenu", handleContextMenu, true);
     return () => page.removeEventListener("contextmenu", handleContextMenu, true);
-  }, [handleContextMenu]);
+  }, [handleContextMenu, win]);
 
   // Handle menu item click
   const handleMenuItemClick = (item: zty.ContextMenuData) => {

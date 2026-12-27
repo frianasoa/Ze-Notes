@@ -9,8 +9,12 @@ const Migrator = {
   init() {},
 
   async createcustom() {
-    const openaikey = ZPrefs.get("openai-api-key");
-    const geminikey = ZPrefs.get("gemini-api-key");
+    // The key of the default Custom AI is not replaced by that of a service.
+    if (ZPrefs.haskey("custom-ai-api-key")) return;
+
+    // As they are saved, protected or not. One that was emptied is still saved, as a text.
+    const openaikey = ZPrefs.haskey("openai-api-key") ? ZPrefs.get("openai-api-key") : "";
+    const geminikey = ZPrefs.haskey("gemini-api-key") ? ZPrefs.get("gemini-api-key") : "";
 
     let key = "";
     let url = "";
@@ -78,7 +82,8 @@ const Migrator = {
 
     for (const { key, value, encrypt } of Object.values(data) as any) {
       if (encrypt) {
-        await ZPrefs.setb(key, value);
+        // A key that is there stays, and none is saved where there was none.
+        if (value?.trim() && !ZPrefs.haskey(key)) await ZPrefs.setb(key, value);
       } else {
         ZPrefs.set(key, value);
       }

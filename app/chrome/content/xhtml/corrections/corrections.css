@@ -1,0 +1,18 @@
+/* The Corrections window: what it has beside reading.css. */
+.info { opacity: 0.6; font-weight: normal; cursor: help; }
+table.changes { width: 100%; border-collapse: collapse; table-layout: fixed; }
+table.changes th, table.changes td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid rgba(128, 128, 128, 0.25); overflow-wrap: anywhere; }
+table.changes thead th { font-weight: 600; font-size: 0.92em; opacity: 0.75; }
+table.changes tr:last-child > * { border-bottom: 0; }
+table.changes .field { width: 15%; }
+table.changes .source { width: 22%; }
+table.changes .decide { width: 11.5em; }
+table.changes tbody th { font-weight: 600; }
+/* An abstract is read here too, without pushing the rest away. */
+.value { max-height: 12em; overflow-y: auto; white-space: pre-wrap; }
+.value.new { font-weight: 600; }
+.buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+button.link { text-align: left; font: inherit; overflow-wrap: anywhere; }
+.by { font-size: 0.92em; opacity: 0.75; margin: 6px 0 2px; }
+footer #close { margin-left: auto; }
+@media (prefers-color-scheme: dark) { .problem { color: #ff9a6b; } }

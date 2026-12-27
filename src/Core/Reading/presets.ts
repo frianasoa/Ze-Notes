@@ -1,5 +1,5 @@
 /**
- * Saved reading-pass settings, for any PDF — AI zone.
+ * Saved reading-pass settings, for any PDF.
  *
  * A set of settings that worked (the AI, the columns, what to look for) is given a name and kept
  * in Ze-Notes' own database (`../Prefs.ts`), under `reading-preset/<name>`, so it can be set into

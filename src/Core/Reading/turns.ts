@@ -1,5 +1,5 @@
 /**
- * Work on one thing, one at a time — AI zone. Pure.
+ * Work on one thing, one at a time. Pure.
  *
  * Reading a list, changing it and writing it back takes several steps, and two callers at the same
  * moment would each write a list without the other's change. Here the second waits for the first.

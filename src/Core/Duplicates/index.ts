@@ -7,9 +7,11 @@
  * nothing is merged before the person says so there.
  */
 import { FaClone } from "react-icons/fa6";
+import AiLibrary from "../AiLibrary";
 import { loadRuns } from "../Reading/store";
 import { itemsIn } from "../Sections";
 import Utils from "../Utils";
+import Windows from "../Windows";
 import { bestToKeep, differences, differentPdfs, missing, planOf, reasons } from "./compare";
 import type { Copy, Difference, Highlight, Pdf } from "./compare";
 
@@ -198,7 +200,10 @@ function controllerFor(collections: any[]): DuplicatesController {
       const papers: Paper[] = [];
       for (const [libraryID, ids] of idsByLibrary()) {
         for (const set of await setsIn(libraryID, ids)) {
-          const items = (await itemsOf(set)).filter((item) => item.isRegularItem() && !item.deleted);
+          // Two answers of an AI to the same question are no copies of a paper
+          const items = (await itemsOf(set)).filter(
+            (item) => item.isRegularItem() && !item.deleted && !AiLibrary.isRecord(item),
+          );
           if (items.length > 1) papers.push(paperOf(await Promise.all(items.map((item) => copyOf(item, ids)))));
         }
       }
@@ -230,7 +235,7 @@ function controllerFor(collections: any[]): DuplicatesController {
       }
     },
     async show(id) {
-      const win: any = Zotero.getMainWindow();
+      const win = Windows.main();
       await win.ZoteroPane.selectItem(id);
       win.focus();
     },

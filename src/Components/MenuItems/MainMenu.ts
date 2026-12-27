@@ -24,6 +24,19 @@ const Main: any = {
     translateannotationwithdeepl: {},
     septranslate: {},
 
+    askai: {
+      submenu: {
+        asktext: {},
+        askhighlight: {},
+        asknote: {},
+        askcell: {},
+        askpaper: {},
+        askcolumn: {},
+        asktable: {},
+      },
+      label: "",
+    },
+
     claude: {
       submenu: {
         claudenote: { data: { target: "note" } },
@@ -255,6 +268,12 @@ const Main: any = {
     "septranslate",
     "editannotationcomment",
     "ocrannotationimage",
+    "askai",
+    "askai/submenu/asktext",
+    "askai/submenu/askhighlight",
+    "askai/submenu/asknote",
+    "askai/submenu/askcell",
+    "askai/submenu/askpaper",
     "claude",
     "claude/submenu/claudecell",
     "claude/submenu/clauderow",
@@ -272,28 +291,29 @@ const Main: any = {
     "customai/submenu/customairow",
   ],
 
-  reset(menu: any = Main.data) {
+  /** `resetkeys` is the list of the same menu: `Main.resetkeys`, or a copy that goes with a copy of `Main.data`. */
+  reset(menu: any, resetkeys: string[]) {
     // add customai items
     for (let i = 0; i < 20; i++) {
       const key = `customai${String(i).padStart(2, "0")}`;
-      if (!Main.resetkeys.includes(key)) {
-        Main.resetkeys.push("aidatasettings");
-        Main.resetkeys.push(key);
-        Main.resetkeys.push(key + "/submenu/customainote");
-        Main.resetkeys.push(key + "/submenu/customainotepart");
-        Main.resetkeys.push(key + "/submenu/customaiquote");
-        Main.resetkeys.push(key + "/submenu/customaicomment");
-        Main.resetkeys.push(key + "/submenu/customaicommentpart");
-        Main.resetkeys.push(key + "/submenu/customaipartsep");
-        Main.resetkeys.push(key + "/submenu/customaicell");
-        Main.resetkeys.push(key + "/submenu/customairow");
-        Main.resetkeys.push(key + "/submenu/customaicolumn");
-        Main.resetkeys.push(key + "/submenu/customaitable");
+      if (!resetkeys.includes(key)) {
+        resetkeys.push("aidatasettings");
+        resetkeys.push(key);
+        resetkeys.push(key + "/submenu/customainote");
+        resetkeys.push(key + "/submenu/customainotepart");
+        resetkeys.push(key + "/submenu/customaiquote");
+        resetkeys.push(key + "/submenu/customaicomment");
+        resetkeys.push(key + "/submenu/customaicommentpart");
+        resetkeys.push(key + "/submenu/customaipartsep");
+        resetkeys.push(key + "/submenu/customaicell");
+        resetkeys.push(key + "/submenu/customairow");
+        resetkeys.push(key + "/submenu/customaicolumn");
+        resetkeys.push(key + "/submenu/customaitable");
       }
     }
 
     // dynamically reset initialized menuitems
-    for (const k of Main.resetkeys as string[]) {
+    for (const k of resetkeys) {
       const keys = k.split("/");
       let currentLevel = menu;
 

@@ -8,6 +8,7 @@
  * exist" from "you have the URL wrong".
  */
 import NoteActions from "../Actions/NoteActions";
+import AiLibrary from "../AiLibrary";
 import Changes from "./changes";
 import { buildMatrix } from "./matrix";
 import { patchFrom, readSettings, RevisionMismatch, writeSettings } from "./settings";
@@ -93,14 +94,21 @@ function libraryID(request: BridgeRequest): number {
   return Number.isFinite(asked) && asked > 0 ? asked : Zotero.Libraries.userLibraryID;
 }
 
+/** A collection by its key. "Ze-Notes AI" is not there, as for the list of collections. */
 function collectionFor(request: BridgeRequest, key: string): any | null {
   const collection = Zotero.Collections.getByLibraryAndKey(libraryID(request), key);
-  return collection || null;
+  return collection && !AiLibrary.holds(collection) ? collection : null;
 }
 
 function itemFor(request: BridgeRequest, key: string): any | null {
   const item = Zotero.Items.getByLibraryAndKey(libraryID(request), key);
   return item || null;
+}
+
+/** A note by its key. One in Zotero's trash is not there, as for the table. */
+function noteFor(request: BridgeRequest, key: string): any | null {
+  const note = itemFor(request, key);
+  return note?.isNote() && !note.deleted ? note : null;
 }
 
 /**
@@ -516,6 +524,7 @@ const Routes = {
     for (const library of Zotero.Libraries.getAll()) {
       for (const collection of Zotero.Collections.getByLibrary(library.libraryID, true)) {
         const c: any = collection;
+        if (AiLibrary.holds(c)) continue;
         collections.push({
           key: c.key,
           name: c.name,
@@ -597,7 +606,9 @@ const Routes = {
 
   item(ctx: RouteContext, key: string): void {
     const item = itemFor(ctx.request, key);
-    if (!item) return sendError(ctx.response, 404, "not_found", "No such item", ctx.origin);
+    if (!item || (item.isNote() && item.deleted)) {
+      return sendError(ctx.response, 404, "not_found", "No such item", ctx.origin);
+    }
     sendJson(
       ctx.response,
       200,
@@ -778,7 +789,7 @@ const Routes = {
     }
     let payload: Record<string, unknown>;
     try {
-      payload = JSON.parse(raw) as Record<string, unknown>;
+      payload = (JSON.parse(raw) ?? {}) as Record<string, unknown>;
     } catch (e) {
       return sendError(response, 400, "bad_json", String(e), origin);
     }
@@ -857,7 +868,7 @@ const Routes = {
     }
     let payload: Record<string, unknown>;
     try {
-      payload = JSON.parse(raw) as Record<string, unknown>;
+      payload = (JSON.parse(raw) ?? {}) as Record<string, unknown>;
     } catch (e) {
       return sendError(response, 400, "bad_json", String(e), origin);
     }
@@ -868,8 +879,8 @@ const Routes = {
       return sendError(response, 400, "bad_request", "html is required", origin);
     }
 
-    const note: any = itemFor(ctx.request, key);
-    if (!note || !note.isNote()) {
+    const note: any = noteFor(ctx.request, key);
+    if (!note) {
       return sendError(response, 404, "not_found", "No such note", origin);
     }
     if (ifDateModified && ifDateModified !== note.dateModified) {
@@ -890,15 +901,15 @@ const Routes = {
   },
 
   /**
-   * Deletes one note. The table's own "Delete note" asks first through `window.confirm`;
+   * Moves one note to Zotero's trash. The table's own "Delete note" asks first through `window.confirm`;
    * a page cannot be trusted to have asked, so nothing here softens it — the client owns
    * the confirmation, and this is behind "Allow writes" like every other write.
    */
   async deleteNote(ctx: RouteContext, key: string): Promise<void> {
     const { response, origin } = ctx;
 
-    const note: any = itemFor(ctx.request, key);
-    if (!note || !note.isNote()) {
+    const note: any = noteFor(ctx.request, key);
+    if (!note) {
       return sendError(response, 404, "not_found", "No such note", origin);
     }
 
@@ -915,7 +926,7 @@ const Routes = {
       );
     }
 
-    await Zotero.Items.erase(note.id);
+    await Zotero.Items.trashTx([note.id]);
     sendJson(response, 200, { key, deleted: true }, origin);
   },
 
@@ -937,7 +948,7 @@ const Routes = {
     }
     let payload: Record<string, unknown>;
     try {
-      payload = JSON.parse(raw) as Record<string, unknown>;
+      payload = (JSON.parse(raw) ?? {}) as Record<string, unknown>;
     } catch (e) {
       return sendError(response, 400, "bad_json", String(e), origin);
     }

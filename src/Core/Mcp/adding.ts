@@ -6,6 +6,7 @@
  * allowed. None deletes anything: `add.ts` does the work, this reads what is asked and says what was
  * done.
  */
+import AiLibrary from "../AiLibrary";
 import {
   addingTo,
   attachPdf,
@@ -15,21 +16,27 @@ import {
   described,
   firstWords,
   lookUp,
+  missingIn,
   putPapers,
   readRis,
+  resembling,
   saveReferences,
 } from "./add";
-import type { Compared, Reference } from "./add";
+import type { Compared, Near, Reference } from "./add";
 import { COLLECTION, isObject, PAPER, plural, schema, text, whole } from "./args";
 import type { Args } from "./args";
 import * as Library from "./library";
 import { McpPrefs } from "./prefs";
 import { ToolError } from "./protocol";
 import type { Tool } from "./protocol";
+import { take } from "./text";
 
 /** References saved in one call: their list then fits in one answer. */
 const MAX_REFERENCES = 100;
 const MAX_MOVED = 100;
+const MAX_NEAR = 3;
+/** A value shown so that it is known: the program has the whole of it. */
+const MAX_SHOWN = 200;
 
 /** Tells the person, in Zotero, what was added. */
 export type Tell = (message: string) => void;
@@ -49,18 +56,66 @@ function nameOf(reference: Reference): string {
   return [credit.filter(Boolean).join(" "), baseOf(reference, "title") || "Untitled"].filter(Boolean).join(": ");
 }
 
-/** Saves what is new of these references, and says what became of each, numbered from `first`. */
-async function add(references: Reference[], collection: any, tell: Tell, onlyCheck = false, first = 1) {
+const shortened = (value: string): string => {
+  const line = Library.oneLine(value);
+  return line.length > MAX_SHOWN ? `${line.slice(0, MAX_SHOWN)}…` : line;
+};
+
+/** Lines on what a new reference looks like, for the researcher to judge. */
+function nearLines(near: Near[], first: number): string[] {
+  const lines = near.flatMap((one) => {
+    if ("place" in one) return [`number ${first + one.place} of this list (${one.how})`];
+    if (AiLibrary.isRecord(one.item)) return [];
+    if (!Library.isWithin(one.item) && !Library.isListed(one.item)) {
+      return [`one in the library, outside the collections you may use (${one.how})`];
+    }
+    const name = [Library.creditOf(one.item), Library.titleOf(one.item)].filter(Boolean).join(": ");
+    return [`${shortened(name)} [${Library.refOf(one.item)}] (${one.how})`];
+  });
+  return [...new Set(lines)].slice(0, MAX_NEAR).map((line) => `   looks like ${line}`);
+}
+
+/** Lines on what a reference would fill in the one there is; none for one whose details may not be given. */
+function missingLines(compared: Compared): string[] {
+  if (compared.status !== "held" || !(Library.isWithin(compared.item) || Library.isListed(compared.item))) return [];
+  return missingIn(compared.item, compared.reference).map(
+    ([name, value]) => `   empty there, given here: ${name}: ${shortened(value)}`,
+  );
+}
+
+/** What became of one reference, told in some lines. */
+interface Told {
+  fresh: boolean;
+  near: boolean;
+  lines: string;
+}
+
+/**
+ * Saves what is new of these references, and says what became of each, numbered from `first`. A check saves
+ * nothing, and says more: what the new ones look like, and what those there already lack.
+ */
+async function add(
+  references: Reference[],
+  collection: any,
+  tell: Tell,
+  { onlyCheck = false, withMissing = false, first = 1 } = {},
+): Promise<Told[]> {
   return addingTo(collection.libraryID, async () => {
     const compared = await compare(references, collection.libraryID);
     const fresh = compared.filter((c) => c.status === "new").map((c) => c.reference);
     const items = fresh.length && !onlyCheck ? await saveReferences(fresh, collection) : [];
     const keys = new Map(fresh.map((r, i) => [r, items[i]]));
     if (items.length) tell(`${plural(items.length, "reference")} added to ${collection.name}, tagged “added by AI”.`);
-    const lines = compared.map(
-      (c, i) => `${first + i}. ${nameOf(c.reference)}: ${whatBecame(c, keys.get(c.reference))}`,
-    );
-    return { fresh: fresh.length, lines: lines.join("\n") };
+    const near = onlyCheck ? await resembling(compared, collection.libraryID) : new Map<Reference, Near[]>();
+    return compared.map((c, i) => {
+      const looksLike = nearLines(near.get(c.reference) ?? [], first);
+      const lines = [
+        `${first + i}. ${nameOf(c.reference)}: ${whatBecame(c, keys.get(c.reference))}`,
+        ...looksLike,
+        ...(withMissing ? missingLines(c) : []),
+      ];
+      return { fresh: c.status === "new", near: looksLike.length > 0, lines: lines.join("\n") };
+    });
   });
 }
 
@@ -100,7 +155,8 @@ async function itemAdd(args: Args, tell: Tell): Promise<string> {
   const identifier = text(args, "identifier", 300);
   if (Boolean(identifier) === (args["item"] !== undefined)) throw new ToolError("Give either identifier or item.");
   const reference = identifier ? await lookUp(identifier) : referenceFrom(args["item"]);
-  return (await add([reference], collection, tell)).lines.replace(/^1\. /, "");
+  const [told] = await add([reference], collection, tell, { withMissing: true });
+  return told!.lines.replace(/^1\. /, "");
 }
 
 async function risImport(args: Args, tell: Tell): Promise<string> {
@@ -114,14 +170,22 @@ async function risImport(args: Args, tell: Tell): Promise<string> {
   const all = await readRis(file ? { file } : { ris });
   if (start > all.length) throw new ToolError(`There are only ${plural(all.length, "reference")}.`);
   const references = all.slice(start - 1, start - 1 + MAX_REFERENCES);
-  const end = start - 1 + references.length;
-  const { fresh, lines } = await add(references, collection, tell, onlyCheck, start);
+  const told = await add(references, collection, tell, { onlyCheck, withMissing: onlyCheck, first: start });
+  // A check says more of each, so fewer may fit. What was added is always told whole: its keys are needed.
+  const shown = onlyCheck ? told.slice(0, take(told.map((t) => t.lines))) : told;
+  const end = start - 1 + shown.length;
+  const fresh = shown.filter((t) => t.fresh).length;
+  const near = shown.filter((t) => t.near).length;
   const head = onlyCheck
-    ? `Checked only, nothing added. ${fresh} of ${plural(references.length, "reference")} would be.`
-    : `${fresh} of ${plural(references.length, "reference")} added to ${collection.name}.`;
+    ? `Checked only, nothing added. ${fresh} of ${plural(shown.length, "reference")} would be.`
+    : `${fresh} of ${plural(shown.length, "reference")} added to ${collection.name}.`;
+  const doubt = near
+    ? ` ${near} of them ${near === 1 ? "looks" : "look"} like another one: ask the researcher before adding.`
+    : "";
+  const lines = shown.map((t) => t.lines).join("\n");
   const more =
     end < all.length ? `\n\n(${start} to ${end} of ${all.length}. For more, ask again with start ${end + 1}.)` : "";
-  return `${head}\n${lines}${more}`;
+  return `${head}${doubt}\n${lines}${more}`;
 }
 
 async function pdfAttach(args: Args, tell: Tell): Promise<string> {
@@ -286,7 +350,11 @@ export function createAddingTools(tell: Tell): Tool[] {
           file: { type: "string", description: `The RIS file's ${FILE}.` },
           ris: { type: "string", description: "Or the RIS text itself." },
           start: { type: "integer", minimum: 1, description: "The reference to start from, 1 by default." },
-          only_check: { type: "boolean", description: "True to see what would be added, without adding." },
+          only_check: {
+            type: "boolean",
+            description:
+              "True to see what would be added, without adding. It also tells which new ones look like one there is, such as another edition, and what those there already have empty that this RIS gives.",
+          },
         },
         ["collection"],
       ),

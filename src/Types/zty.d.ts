@@ -58,16 +58,37 @@ declare namespace zty {
     [key: string]: any;
   };
 
+  // The text read in an image. `notcorrected`: the AI chosen to correct it, and what it failed with.
+  type OcrResult = {
+    text: string;
+    notcorrected?: { provider: string; error: unknown };
+  };
+
+  // A text in the OCR and translation dialog, with where "Add" saves it. `save` may give how to show what it
+  // saved, when it is not by loading the table again.
+  type DialogText = {
+    id: number;
+    title: string;
+    data: string[]; // as typed so far
+    contents: string; // what "Add" saves
+    state: "waiting" | "saving" | "added";
+    save: (text: string) => Promise<(() => void) | void>;
+  };
+
   // Configuration describing one AI provider (OpenAI, Gemini, DeepSeek, Claude).
   type AiProviderConfig = {
     id: string;
     label: string;
+    // The page of the service where one gets a key.
+    keysurl: string;
     apikeypref: string;
     // Older versions stored the key under a different name; read as fallback.
     legacyapikeypref?: string;
     modelpref: string;
     defaultmodel: string;
     maxtokenpref?: string;
+    // The most the settings let one type there.
+    maxtokenlimit?: number;
     systempref: string;
     defaultsystem: string;
     userpref: string;
@@ -78,11 +99,28 @@ declare namespace zty {
     // [userprompt, data] while correct() passes [text] only.
     payload: (params: { model: string; system: string; usercontents: string[]; maxtoken: number }) => unknown;
     format: (data: any) => string[];
+    // The same for a conversation, with what else the service says of its answer.
+    conversation: (params: { model: string; system: string; messages: AiMessage[]; maxtoken: number }) => unknown;
+    read: (data: any) => AiReply;
     modelsurl?: (apikey: string) => string;
     modelsheaders?: (apikey: string) => Record<string, string>;
     staticmodels?: { data: { id: string }[] };
-    errormodels?: { data: { id: string }[] };
   };
+
+  // A message of a conversation with an AI, whatever each service calls the two roles.
+  type AiMessage = { role: "user" | "assistant"; content: string };
+
+  // `model` is the one that answered, "" when not said. `stopped`: "" when the answer is whole, "length" when it was
+  // cut off at the longest allowed, else the service's own word, such as "refusal".
+  type AiReply = {
+    text: string;
+    model: string;
+    tokens: { sent: number; received: number } | null;
+    stopped: string;
+  };
+
+  // Why there is no list of models: a line for the settings, and more for its tooltip ("" when there is none).
+  type AiModelsProblem = { text: string; details: string };
 
   // One AI menu entry target (cell, row, column, table, note, ...).
   type AiMenuTarget = {

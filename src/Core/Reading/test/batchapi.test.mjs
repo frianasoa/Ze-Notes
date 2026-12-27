@@ -27,7 +27,7 @@ const { outputFiles } = await build({
     },
   ],
 });
-const { batchApiFor } = await import(
+const { batchApiFor, BATCH_HOURS } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 
@@ -207,4 +207,18 @@ test("Claude: the results file's lines become answers", async () => {
   );
   assert.deepEqual(answers.get("p1_0_3"), { ok: true, text: "[]" });
   assert.equal(answers.get("p1_4_6").ok, false);
+});
+
+test("each service's own limit is said when a batch has expired", async () => {
+  assert.deepEqual(BATCH_HOURS, { claude: 24, openai: 24, gemini: 48 });
+  network([["results", jsonl([{ custom_id: "p1_0_3", result: { type: "expired" } }])]]);
+  const expired = {
+    claude: { results_url: "https://trial.invalid/results" },
+    openai: { status: "expired" },
+    gemini: { done: true, metadata: { state: "BATCH_STATE_EXPIRED" } },
+  };
+  for (const [id, handle] of Object.entries(expired)) {
+    const { answers, why } = await batchApiFor(id).answers("b", handle, {});
+    assert.ok((why ?? answers.get("p1_0_3").why).startsWith(`not answered within ${BATCH_HOURS[id]} hours`));
+  }
 });

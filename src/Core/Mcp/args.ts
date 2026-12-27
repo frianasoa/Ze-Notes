@@ -1,5 +1,5 @@
 /**
- * What the tools share: reading their arguments, describing them, cutting long answers — AI zone. Pure.
+ * What the tools share: reading their arguments, describing them, cutting long answers. Pure.
  */
 import { ToolError } from "./protocol";
 import { take } from "./text";

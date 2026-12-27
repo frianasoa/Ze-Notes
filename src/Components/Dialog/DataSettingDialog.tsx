@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Prefs from "../../Core/Prefs";
+import PromptFormat from "../../Core/Exporter/PromptFormat";
 import { FaCheckDouble } from "react-icons/fa6";
 import Form from "./Form";
 
@@ -12,24 +13,26 @@ interface DataSettingDialogProps {
 const DataSettingDialog: React.FC<DataSettingDialogProps> = ({ datasettings, onUpdate, collectionid }) => {
   const [formState, setFormState] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true); // To handle async loading
+  // Opening the dialog is no choice: nothing is stored until something is changed
+  const changed = useRef(false);
 
   // Load saved state asynchronously when the component mounts
   useEffect(() => {
     const loadFormState = async () => {
-      const savedState = await Prefs.get("data-settings-fields/" + collectionid, null); // Fetch saved data
-      if (savedState) {
-        setFormState(JSON.parse(savedState)); // Use saved state
-      } else {
-        // Initialize with default values if no saved state
-        const defaultState = Object.entries(datasettings).reduce(
-          (acc, [key, value]) => {
-            acc[key] = value.default || "";
-            return acc;
-          },
-          {} as Record<string, string>,
-        );
-        setFormState(defaultState);
+      let saved: Record<string, string> = {};
+      try {
+        saved = PromptFormat.choices(await Prefs.get("data-settings-fields/" + collectionid, null)); // Fetch saved data
+      } catch (e: any) {
+        // Left closed to changes: they would replace what could not be read
+        Zotero.logError(e);
+        Zotero.getMainWindow().alert(`The AI data settings could not be read.\n\n${e?.message || e}`);
+        return;
       }
+      // Until some are chosen, all the notes and comments are sent: they are ticked, and stored so with the first change
+      const parts = PromptFormat.haschosenparts(saved)
+        ? {}
+        : Object.assign({}, ...Object.values(datasettings).map((settings) => PromptFormat.allparts(settings)));
+      setFormState({ ...parts, ...saved });
       setIsLoading(false); // Loading complete
     };
 
@@ -40,9 +43,14 @@ const DataSettingDialog: React.FC<DataSettingDialogProps> = ({ datasettings, onU
   useEffect(() => {
     if (!isLoading) {
       const saveFormState = async () => {
-        await Prefs.set("data-settings-fields/" + collectionid, JSON.stringify(formState));
+        try {
+          await Prefs.set("data-settings-fields/" + collectionid, JSON.stringify(formState));
+        } catch (e: any) {
+          Zotero.logError(e);
+          Zotero.getMainWindow().alert(`The AI data settings could not be saved.\n\n${e?.message || e}`);
+        }
       };
-      saveFormState();
+      if (changed.current) saveFormState();
       onUpdate(formState); // Notify parent about the update
     }
   }, [formState, isLoading]);
@@ -66,6 +74,7 @@ const DataSettingDialog: React.FC<DataSettingDialogProps> = ({ datasettings, onU
   };
 
   const handleInputChange = (key: string, value: string) => {
+    changed.current = true;
     setFormState((prevState) => ({
       ...prevState,
       [key]: value,
@@ -73,6 +82,7 @@ const DataSettingDialog: React.FC<DataSettingDialogProps> = ({ datasettings, onU
   };
 
   const handleCheckboxChange = (key: string, checked: boolean) => {
+    changed.current = true;
     setFormState((prevState) => ({
       ...prevState,
       [key]: checked ? "true" : "false",

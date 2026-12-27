@@ -1,3 +1,4 @@
+import ChatHandle from "./Chat/ChatHandle";
 import React from "react";
 import Sections from "../Core/Sections";
 import { TITLE_CLASS } from "../Core/Sections/plan";
@@ -23,7 +24,8 @@ const SectionTitle: React.FC<SectionTitleProps> = ({ name, count, index, columns
         <td key={column} style={{ backgroundImage: `linear-gradient(${colour}, ${colour})` }}>
           {i === 0 && (
             <>
-              {name} <span style={{ opacity: 0.6, fontWeight: "normal" }}>{count}</span>
+              {name} <span style={{ opacity: 0.6, fontWeight: "normal" }}>{count || ""}</span>
+              <ChatHandle target={{ kind: "section", index }} name={`Choose the papers of ${name}`} />
             </>
           )}
         </td>

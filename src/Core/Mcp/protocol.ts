@@ -1,5 +1,5 @@
 /**
- * MCP (the Model Context Protocol) as JSON-RPC messages, and nothing else — AI zone.
+ * MCP (the Model Context Protocol) as JSON-RPC messages, and nothing else.
  *
  * An AI program (Claude Code and others) speaks it to `index.ts`. Adapted from Clew Desktop's
  * `src/mcp.js`, which does the same for yaqatw's tools. Methods: `initialize`, `ping`,

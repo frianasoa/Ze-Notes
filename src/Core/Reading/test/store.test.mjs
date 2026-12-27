@@ -6,11 +6,15 @@ import { Buffer } from "node:buffer";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
-// Ze-Notes' database stood in for by a map; with `__failSet`, writing to it fails.
+// Ze-Notes' database stood in for by a map; with `__failSet` or `__failGet`, writing or reading fails.
 const prefs = (globalThis.__prefs = new Map());
 const stub = `const wait = () => new Promise((r) => setTimeout(r, 1));
 export default {
-  get: async (key) => { await wait(); return globalThis.__prefs.get(key); },
+  get: async (key) => {
+    await wait();
+    if (globalThis.__failGet) throw new Error("database is locked");
+    return globalThis.__prefs.get(key);
+  },
   set: async (key, value) => {
     await wait();
     if (globalThis.__failSet) throw new Error("disk full");
@@ -36,7 +40,7 @@ const { outputFiles } = await build({
     },
   ],
 });
-const { loadRuns, addRun, removeRun, updateRun, renamePasses } = await import(
+const { loadRuns, addRun, addOrHold, removeRun, updateRun, renamePasses } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 
@@ -45,7 +49,9 @@ const pdfs = new Map();
 const pdf = (key, replaces = [], deleted = false) =>
   pdfs.set(`1/${key}`, { key, deleted, getRelationsByPredicate: (p) => (p === "dc:replaces" ? replaces : []) });
 const uri = (key, libraryID = 1) => `http://zotero.org/${libraryID}/items/${key}`;
+let said = [];
 globalThis.Zotero = {
+  getMainWindow: () => ({ setTimeout: (act) => act(), alert: (text) => void said.push(text) }),
   Relations: { replacedItemPredicate: "dc:replaces" },
   URI: {
     getURIItemLibraryKey(address) {
@@ -73,8 +79,10 @@ const keep = (key, ...runs) => prefs.set(`reading-pass/1/${key}`, JSON.stringify
 const ids = async (key) => (await loadRuns(1, key)).map((r) => r.id);
 
 beforeEach(() => {
+  globalThis.__failGet = false;
   prefs.clear();
   pdfs.clear();
+  said = [];
   globalThis.__failSet = false;
 });
 
@@ -166,4 +174,115 @@ test("columns given another name are renamed in the passes, not in the prompt th
   assert.deepEqual(now.columns, ["T:a", "b"]);
   assert.deepEqual(now.settings, { columns: ["T:a", "b"], systemPrompt: "K:a" });
   assert.deepEqual([now.items[0].column, now.items[0].found.column, now.missing[0].column], ["T:a", "T:a", "T:a"]);
+});
+
+test("passes that cannot be read for a moment are not written over", async () => {
+  keep("KEEP", run("2026-01-01"));
+  const before = prefs.get("reading-pass/1/KEEP");
+  globalThis.__failGet = true;
+  assert.deepEqual(await ids("KEEP"), []);
+  await assert.rejects(addRun(1, "KEEP", run("2026-02-02")), /locked/);
+  assert.equal(prefs.get("reading-pass/1/KEEP"), before);
+});
+
+const aside = () => [...prefs].filter(([key]) => key.startsWith("reading-pass-damaged/"));
+
+test("damaged passes are set aside as they are before a new one is written, and it is said once", async () => {
+  pdf("KEPT");
+  const good = JSON.stringify({ version: 2, runs: [run("2026-01")] });
+  // Cut short, not an object, of no known shape, and one pass of two damaged
+  for (const [stored, left] of [
+    [good.slice(0, -9), []],
+    ["null", []],
+    ['{"version":3}', []],
+    [JSON.stringify({ version: 2, runs: [run("2026-01"), { id: 5 }] }), ["2026-01"]],
+  ]) {
+    prefs.clear();
+    said = [];
+    prefs.set("reading-pass/1/KEPT", stored);
+    assert.deepEqual(await ids("KEPT"), left);
+    assert.deepEqual([aside(), said], [[], []], "looking changes nothing");
+    await addRun(1, "KEPT", run("2026-02"));
+    await addRun(1, "KEPT", run("2026-03"));
+    assert.deepEqual(await ids("KEPT"), [...left, "2026-02", "2026-03"]);
+    const kept = aside();
+    assert.deepEqual([kept.length, kept[0][1], said.length], [1, stored, 1]);
+    assert.match(kept[0][0], /^reading-pass-damaged\/1\/KEPT\/2/);
+    assert.ok(said[0].includes(kept[0][0]));
+  }
+});
+
+test("those of a PDF merged into it, too; and nothing is written over when they cannot be set aside", async () => {
+  pdf("KEPT", [uri("GONE")]);
+  pdf("GONE", [], true);
+  const stored = JSON.stringify({ version: 2, runs: [run("2026-01"), null] });
+  prefs.set("reading-pass/1/GONE", stored);
+  globalThis.__failSet = true;
+  await assert.rejects(addRun(1, "KEPT", run("2026-02")), /disk full/);
+  assert.deepEqual([...prefs], [["reading-pass/1/GONE", stored]]);
+  globalThis.__failSet = false;
+  await addRun(1, "KEPT", run("2026-02"));
+  assert.deepEqual(await ids("KEPT"), ["2026-01", "2026-02"]);
+  assert.deepEqual(
+    aside().map(([, value]) => value),
+    [stored],
+  );
+});
+
+test("a pass that cannot be stored is held, said once, and stored with the next change", async () => {
+  pdf("HELD");
+  pdf("OTHER");
+  keep("HELD", run("2026-01"));
+  globalThis.__failSet = true;
+  await addOrHold(1, "HELD", run("2026-02"));
+  await addOrHold(1, "OTHER", run("2026-03"));
+  assert.deepEqual([await ids("HELD"), await ids("OTHER")], [["2026-01", "2026-02"], ["2026-03"]]);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /cannot be stored now \(disk full\)/);
+  // Nor is it lost while the database cannot be read
+  globalThis.__failGet = true;
+  assert.deepEqual(await ids("HELD"), ["2026-02"]);
+  globalThis.__failGet = false;
+  // or when a change fails again
+  await assert.rejects(updateRun(1, "HELD", run("2026-02", "edited")), /disk full/);
+  assert.deepEqual(await ids("HELD"), ["2026-01", "2026-02"]);
+
+  globalThis.__failSet = false;
+  await updateRun(1, "HELD", run("2026-02", "edited"));
+  await addRun(1, "OTHER", run("2026-04"));
+  const stored = (key) => JSON.parse(prefs.get(`reading-pass/1/${key}`)).runs.map((r) => [r.id, r.instruction]);
+  assert.deepEqual(stored("HELD"), [
+    ["2026-01", "2026-01"],
+    ["2026-02", "edited"],
+  ]);
+  assert.deepEqual(stored("OTHER"), [
+    ["2026-03", "2026-03"],
+    ["2026-04", "2026-04"],
+  ]);
+  // Once stored they are held no more: one deleted does not come back
+  await removeRun(1, "HELD", "2026-02");
+  assert.deepEqual(await ids("HELD"), ["2026-01"]);
+});
+
+test("a pass held for a PDF merged into another is stored with that one's", async () => {
+  pdf("GONE", [], true);
+  globalThis.__failSet = true;
+  await addOrHold(1, "GONE", run("2026-01"));
+  globalThis.__failSet = false;
+  pdf("KEPT", [uri("GONE")]);
+  assert.deepEqual(await ids("KEPT"), ["2026-01"]);
+  await addRun(1, "KEPT", run("2026-02"));
+  assert.deepEqual([...prefs.keys()], ["reading-pass/1/KEPT"]);
+  await removeRun(1, "KEPT", "2026-01");
+  assert.deepEqual(await ids("KEPT"), ["2026-02"]);
+});
+
+test("passes that can be read are not set aside", async () => {
+  pdf("KEPT");
+  const columns = { columns: ["Method"], settings: { columns: ["Method"] } };
+  keep("KEPT", { ...run("2026-01"), ...columns });
+  await addRun(1, "KEPT", { ...run("2026-02"), ...columns });
+  await renamePasses((column) => `K:${column}`);
+  assert.deepEqual((await loadRuns(1, "KEPT"))[1].columns, ["K:Method"]);
+  assert.deepEqual([aside(), said], [[], []]);
 });
