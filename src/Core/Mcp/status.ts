@@ -10,7 +10,7 @@ const switches = (): [name: string, on: boolean, what: string][] => [
   [
     "Highlight without review",
     McpPrefs.autoAccept(),
-    "when on, highlights_propose highlights at once; when off, passages wait for the researcher",
+    "when on, highlights_propose highlights at once, highlights_move and columns_rename can move what it highlighted, and labels_correct can correct its page numbers; when off, passages wait for the researcher",
   ],
   [
     "Add and organise",

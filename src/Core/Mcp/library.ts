@@ -15,6 +15,7 @@
 import AiLibrary from "../AiLibrary";
 import { fold } from "../Reading/locate";
 import { withReader } from "../Reading/background";
+import { recordedPages } from "../Reading/labels";
 import { readPages } from "../Reading/text";
 import type { ReadPage } from "../Reading/text";
 import { ToolError } from "./protocol";
@@ -235,7 +236,7 @@ export async function pdfOrRefuse(paper: any): Promise<any> {
 
 /**
  * The last PDFs read, so reading on in one, then proposing quotes from it, opens it once. By file
- * date: a PDF changed since is read again.
+ * date: a PDF changed since is read again, and by the reference's pages, which the labels depend on.
  */
 const CACHE = 3;
 const cache = new Map<string, ReadPage[]>();
@@ -247,7 +248,7 @@ export function forgetPages(): void {
 
 /** A PDF's pages, from Zotero's own reader, opened in a background tab when it is not open. */
 export async function pagesOf(attachment: any): Promise<ReadPage[]> {
-  const key = `${refOf(attachment)}:${await attachment.attachmentModificationTime}`;
+  const key = `${refOf(attachment)}:${await attachment.attachmentModificationTime}:${recordedPages(attachment)}`;
   // One PDF at a time, whatever a program asks for at once: each opens a tab.
   const reading = last.then(async () => {
     const kept = cache.get(key);

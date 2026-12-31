@@ -353,7 +353,7 @@ For another program, use the address (an MCP server of the kind "Streamable HTTP
 | Let AI programs connect | Starts or stops the server. It listens on your own computer only |
 | Collections allowed | Programs read only what is in these collections and those inside them |
 | List whole library | Programs can search My Library and see each paper's details, but not its PDF, notes or highlights |
-| Highlight without review | On: the passages go into the PDF at once. Off: they wait in the [Reading pass](#reading-pass) window |
+| Highlight without review | On: the passages go into the PDF at once, and a program can move those it sent to other columns and correct their page numbers. Off: they wait in the [Reading pass](#reading-pass) window |
 | Add and organise | Programs can add references, PDFs and subcollections in the collections allowed, and move papers between them. Done at once; the references are tagged "added by AI". Nothing is deleted |
 | Correct references | Programs can propose corrections of a reference, each with its source. They wait for [your review](#corrections) |
 | Correct outside these collections | The same for every paper of My Library. Needs "Correct references" and "List whole library" |

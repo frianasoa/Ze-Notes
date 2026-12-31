@@ -93,7 +93,7 @@ beforeEach(() => {
       registerEventListener() {},
       getByTabID: (id) => readers.find((r) => r.tabID === id),
     },
-    Items: { getByLibraryAndKey: () => false },
+    Items: { getByLibraryAndKey: () => false, get: () => ({}) },
     Relations: {},
     Translate: { SandboxManager: class {} },
   };

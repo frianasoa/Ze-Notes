@@ -353,7 +353,7 @@ Claude Code のような、コンピュータ上のAIプログラムが、許可
 | Let AI programs connect | サーバーを起動または停止する。待ち受けるのは自分のコンピュータのみ |
 | Collections allowed | プログラムが読めるのは、これらのコレクションとその中のコレクションだけ |
 | List whole library | マイ・ライブラリ全体を検索し、各文献の書誌情報を見られるようにする。PDF、ノート、ハイライトは見られない |
-| Highlight without review | オン: 提案された箇所がすぐに PDF にハイライトされる。オフ: [Reading pass](#reading-passaiによる通読) のウィンドウで確認を待つ |
+| Highlight without review | オン: 提案された箇所がすぐに PDF にハイライトされ、プログラムは自分が送ったハイライトを別の列に移し、ページ番号を直せる。オフ: [Reading pass](#reading-passaiによる通読) のウィンドウで確認を待つ |
 | Add and organise | 許可したコレクションの中で、文献、PDF、サブコレクションを追加し、文献を移動できるようにする。すぐに反映され、追加された文献には「added by AI」のタグが付く。削除されるものはない |
 | Correct references | 文献情報の修正を、出典を付けて提案できるようにする。[確認](#corrections修正の確認) するまで反映されない |
 | Correct outside these collections | マイ・ライブラリのすべての文献について同じことを許可する。「Correct references」と「List whole library」が必要 |

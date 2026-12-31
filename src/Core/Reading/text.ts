@@ -11,6 +11,7 @@
  * call fails with a DataCloneError. The characters are copied out into plain objects at once,
  * so nothing here keeps a reference into the reader.
  */
+import { printedLabels, recordedPages } from "./labels";
 import type { PageChar } from "./locate";
 import { charsFromItems, pageText } from "./locate";
 
@@ -18,6 +19,8 @@ export interface ReadPage {
   pageIndex: number;
   /** The page's own label (roman numerals, journal page numbers), else its number. */
   label: string;
+  /** Its label is the number printed on the pages (`labels.ts`), not only what the reader says. */
+  isPrinted?: boolean;
   /** `[x1, y1, x2, y2]` of the page in PDF user space, for the reader's `sortIndex`. */
   viewBox: number[];
   chars: PageChar[];
@@ -50,10 +53,7 @@ export function isPdfReader(reader: any): boolean {
 }
 
 /** Every page of the reader's PDF; `onPage` is told as each one is read. */
-export async function readPages(
-  reader: any,
-  onPage?: (done: number, total: number) => void,
-): Promise<ReadPage[]> {
+export async function readPages(reader: any, onPage?: (done: number, total: number) => void): Promise<ReadPage[]> {
   if (!pdfOf(reader)?.doc) throw new Error("This reader is not showing a PDF that has finished loading.");
   await labelsReady(reader);
   const pdf = pdfOf(reader);
@@ -76,7 +76,7 @@ export async function readPages(
     });
     onPage?.(pageIndex + 1, total);
   }
-  return pages;
+  return printedLabels(pages, reader.itemID ? recordedPages(Zotero.Items.get(reader.itemID)) : "");
 }
 
 type PageSource = { chars: PageChar[]; viewBox: number[] };

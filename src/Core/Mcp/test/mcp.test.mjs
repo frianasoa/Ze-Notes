@@ -18,7 +18,9 @@ const stubs = {
     set: async (k, v) => { await wait(); globalThis.__prefs.set(k, v); } };`,
   "../Reading/background": `export const withReader = async (id, fn) => { globalThis.__opened.push(id); return fn({ id }); };`,
   "../Reading/text": `export const readPages = async (reader) => globalThis.__pages[reader.id];`,
-  "../Annotate": `export const createAnnotations = async (lib, list) => list.map((a) => globalThis.__create(lib, a));`,
+  "../Annotate": `export const createAnnotations = async (lib, list) => list.map((a) => globalThis.__create(lib, a));
+    export const editAnnotation = async (lib, pdf, key, change) => globalThis.__edit(key, change);`,
+  "../Reading/host": `export const hostIsOpen = () => globalThis.__window;`,
   "../Bridge/matrix": `export const buildMatrix = async (c) => globalThis.__matrix(c);`,
 };
 const { outputFiles } = await build({
@@ -144,6 +146,7 @@ globalThis.Zotero = {
 let notices;
 let call;
 let open;
+let second;
 let closed;
 
 beforeEach(() => {
@@ -157,7 +160,7 @@ beforeEach(() => {
   collection(2, "NESTED22", "Madagascar", 1);
   collection(3, "CLOSED22", "Private");
   open = paper(11, "PAPER222", "Teachers in rural schools", [1]);
-  paper(12, "PAPER333", "Community and school", [2]);
+  second = paper(12, "PAPER333", "Community and school", [2]);
   closed = paper(13, "PAPER444", "Unpublished thesis", [3]);
   const pages = [
     pageOf(0, ["We interviewed thirty-four teachers in rural schools.", "The community paid for the roof and"], "458"),
@@ -179,11 +182,26 @@ beforeEach(() => {
         annotationComment: a.comment,
         annotationColor: a.color,
         annotationPageLabel: a.pageLabel,
+        annotationPosition: JSON.stringify(a.position),
         getTags: () => a.tags.map((tag) => ({ tag })),
       });
     return { key: a.key, created: true, dateModified: "" };
   };
   globalThis.__refuse = null;
+  globalThis.__window = false;
+  globalThis.__edit = (key, { color, pageLabel, fromTag, toTag, ...others }) => {
+    assert.deepEqual(others, {}, "a program changes the column, its colour and the page's label, nothing else");
+    const a = [open, second].flatMap((p) => p.pdf.annotations).find((x) => x.key === key);
+    if (a.annotationText === globalThis.__refuse) return { ok: false, error: "x", message: "That library cannot be edited" };
+    if (pageLabel !== undefined) {
+      a.annotationPageLabel = pageLabel;
+      if (toTag === undefined) return { ok: true, dateModified: "" };
+    }
+    const tags = [...a.getTags().filter((t) => t.tag !== fromTag && t.tag !== toTag), { tag: toTag }];
+    a.getTags = () => tags;
+    if (color) a.annotationColor = color;
+    return { ok: true, dateModified: "" };
+  };
   const tools = new Map(M.createTools((p, n, saved) => notices.push([p, n, saved])).map((t) => [t.name, t]));
   call = (name, args = {}) => tools.get(name).run(args);
 });
@@ -608,6 +626,40 @@ test("badly made proposals are refused, saying which and why", async () => {
   await assert.rejects(call("highlights_propose", proposal(Array(61).fill(passage("a quote")))), /At most 60/);
 });
 
+test("a part the researcher asked for follows the others in the note", async () => {
+  const quote = "We interviewed thirty-four teachers";
+  const parts = [
+    { name: "Keywords", text: " fihavanana, tsiny " },
+    { name: "Mots clés", text: "" },
+  ];
+  await call("highlights_propose", proposal([passage(quote, { translation: "T.", parts })]));
+  assert.equal(
+    passes()[0].items[0].comment,
+    "[[Summary]]\nThirty-four interviews.\n\n[[Translation]]\nT.\n\n[[Keywords]]\nfihavanana, tsiny",
+  );
+});
+
+test("parts that would upset the note are refused, and nothing is kept", async () => {
+  const send = (...lists) =>
+    call(
+      "highlights_propose",
+      proposal(lists.map((parts) => passage("We interviewed thirty-four teachers", { parts }))),
+    );
+  const part = (name, text = "x") => ({ name, text });
+  await assert.rejects(send("Keywords"), /Passage 1: parts must be a list/);
+  await assert.rejects(send(["Keywords"]), /an object with a name and a text/);
+  await assert.rejects(send([part("")]), /name is needed/);
+  await assert.rejects(send([part("a]] [[b")]), /plain words/);
+  await assert.rejects(send([part("K".repeat(31))]), /name is over 30/);
+  await assert.rejects(send([part("summary")]), /field of its own/);
+  await assert.rejects(send([part("Keywords"), part("keywords")]), /given twice/);
+  await assert.rejects(send([part("Keywords", "one [[Summary]] two")]), /cannot have \[\[/);
+  await assert.rejects(send([], [part("Keywords", "x".repeat(1001))]), /Passage 2: text is over 1000/);
+  await assert.rejects(send([part("Keywords")], [part("keywords")]), /named both “Keywords” and “keywords”/);
+  await assert.rejects(send([part("A"), part("B")], [part("C"), part("D")]), /At most 3 different parts/);
+  assert.deepEqual([passes(), notices], [[], []]);
+});
+
 test("highlights_read tells accepted proposals from those waiting", async () => {
   await call(
     "highlights_propose",
@@ -617,6 +669,7 @@ test("highlights_read tells accepted proposals from those waiting", async () => 
   const key = passes()[0].items[0].found.key;
   items.set(900, { id: 900, libraryID: 1, key, isAnnotation: () => true });
   open.pdf.annotations.push({
+    key,
     annotationType: "highlight",
     annotationText: "We interviewed thirty-four teachers",
     annotationComment: "[[Summary]]\nThirty-four interviews.",
@@ -624,7 +677,7 @@ test("highlights_read tells accepted proposals from those waiting", async () => 
     getTags: () => [{ tag: "Method" }],
   });
   const answer = await call("highlights_read", { paper: "1/PAPER222" });
-  assert.match(answer, /highlight, p\. 458, column: Method/);
+  assert.match(answer, new RegExp(`highlight \\[${key}\\], p\\. 458, column: Method`));
   assert.match(answer, /1 of 2 proposals are in the PDF\.\n {2}Not accepted so far, p\. 459: “Parents/);
 });
 
@@ -715,7 +768,7 @@ test("a batch that fails does not hold up the next one", async () => {
   assert.match(await next, /^1 passage waiting/);
 });
 
-test("proposing is the only tool that is not read-only, and none edits or deletes", () => {
+test("only proposing and changing columns or page numbers are not read-only, and none edits words or deletes", () => {
   const tools = M.createTools(() => {});
   assert.deepEqual(
     tools.map((t) => [t.name, t.readOnly]),
@@ -729,10 +782,13 @@ test("proposing is the only tool that is not read-only, and none edits or delete
       ["table_read", true],
       ["highlights_read", true],
       ["highlights_propose", false],
+      ["highlights_move", false],
+      ["columns_rename", false],
+      ["labels_correct", false],
     ],
   );
-  // Highlights are only made, by the one function for it; what edits or deletes is not reachable.
-  assert.doesNotMatch(outputFiles[0].text, /saveFromJSON|eraseTx|saveTx|editAnnotation|deleteAnnotation/);
+  // Highlights are made, or change column, by the functions for it; what deletes or saves otherwise is not reachable.
+  assert.doesNotMatch(outputFiles[0].text, /saveFromJSON|eraseTx|saveTx|deleteAnnotation/);
 });
 
 test("a namespace goes before every column, only when the researcher uses them", async () => {
@@ -746,4 +802,211 @@ test("a namespace goes before every column, only when the researcher uses them",
   assert.deepEqual(passes().at(-1).columns, ["Study:Method"]);
   assert.match(await send("Other"), /“Other” is not one of the researcher's namespaces/);
   assert.equal(globalThis.__z.get("namespaces"), '["Study"]');
+});
+
+// --- Other columns -------------------------------------------------------------------------------
+
+const tagsOf = (a) => a.getTags().map((t) => t.tag);
+/** Two highlights sent by a program, in Method and Findings. */
+async function sent() {
+  withoutReview();
+  await call("highlights_propose", proposal([both[0], { ...both[1], column: "Findings" }]));
+  return open.pdf.annotations;
+}
+const move = (moves) => call("highlights_move", { paper: "1/PAPER222", moves });
+const rename = (columns, more = {}) => call("columns_rename", { collection: "1/ALLOWED2", columns, ...more });
+
+test("a highlight a program sent moves to another column, and its pass follows", async () => {
+  const [first, other] = await sent();
+  first.getTags = () => [{ tag: "Method" }, { tag: "to cite" }];
+  const { annotationText, annotationComment } = first;
+  const answer = await move([{ highlight: first.key, from: "Method", to: "Findings" }]);
+  assert.equal(answer, "1 highlight moved.\n1. Moved from Method to Findings.");
+  assert.deepEqual(tagsOf(first), ["to cite", "Findings"]);
+  assert.deepEqual([first.annotationText, first.annotationComment], [annotationText, annotationComment]);
+  assert.equal(first.annotationColor, other.annotationColor);
+  assert.deepEqual(passes()[0].items.map((i) => i.column), ["Findings", "Findings"]);
+  // And back, from where it is now.
+  assert.match(await move([{ highlight: first.key, from: "Findings", to: "Gaps" }]), /^1 highlight moved/);
+  assert.equal(passes()[0].items[0].column, "Gaps");
+});
+
+test("the researcher's own highlights are not moved", async () => {
+  const [first, other] = await sent();
+  open.pdf.annotations.push({ key: "OWN22222", annotationText: "Mine", getTags: () => [{ tag: "Method" }] });
+  // This one the person has put in another column.
+  other.getTags = () => [{ tag: "Theirs" }];
+  first.annotationColor = "#aaaaaa";
+  const answer = await move([
+    { highlight: "OWN22222", from: "Method", to: "Gaps" },
+    { highlight: other.key, from: "Theirs", to: "Gaps" },
+    { highlight: other.key, from: "Findings", to: "Gaps" },
+    { highlight: "NOTHERE2", from: "Method", to: "Gaps" },
+    { highlight: first.key, from: "Method", to: "Gaps" },
+  ]);
+  assert.match(answer, /^1 highlight moved\.\n1\. Not moved: it is the researcher's own/);
+  assert.match(answer, /2\. Not moved: the researcher has changed[^]*3\. Not moved: it is not in Findings but in Theirs/);
+  assert.match(answer, /4\. Not moved: this paper has no highlight[^]*5\. Moved/);
+  assert.deepEqual([tagsOf(open.pdf.annotations[2]), tagsOf(other)], [["Method"], ["Theirs"]]);
+  assert.equal(first.annotationColor, "#aaaaaa");
+  // Nor those of a reading pass the person ran in Ze-Notes.
+  const file = JSON.parse(globalThis.__prefs.get("reading-pass/1/PDFER222"));
+  file.runs[0].ai = "DeepSeek (deepseek-chat)";
+  globalThis.__prefs.set("reading-pass/1/PDFER222", JSON.stringify(file));
+  assert.match(await move([{ highlight: first.key, from: "Gaps", to: "Method" }]), /researcher's own/);
+});
+
+test("nothing moves with review on, with the window open, or outside the collections allowed", async () => {
+  const [first] = await sent();
+  const one = [{ highlight: first.key, from: "Method", to: "Gaps" }];
+  const column = [{ from: "Method", to: "Gaps" }];
+  globalThis.__window = true;
+  await assert.rejects(move(one), /window is open/);
+  await assert.rejects(rename(column), /window is open/);
+  globalThis.__window = false;
+  globalThis.__z.set("mcp-auto-accept", false);
+  await assert.rejects(move(one), /Highlight without review/);
+  await assert.rejects(rename(column), /Highlight without review/);
+  withoutReview();
+  await assert.rejects(call("highlights_move", { paper: "1/PAPER444", moves: one }), M.ToolError);
+  await assert.rejects(rename(column, { collection: "1/CLOSED22" }), M.ToolError);
+  await assert.rejects(move([]), /at least one/);
+  await assert.rejects(move([{ ...one[0], to: "Method" }]), /entry 1: from and to are the same/);
+  assert.deepEqual(tagsOf(first), ["Method"]);
+});
+
+test("one that Zotero refuses is told, and its pass keeps the old column", async () => {
+  const [first] = await sent();
+  globalThis.__refuse = first.annotationText;
+  assert.match(await move([{ highlight: first.key, from: "Method", to: "Gaps" }]), /^0 highlights moved[^]*cannot be edited/);
+  assert.match(await rename([{ from: "Method", to: "Gaps" }]), /0 highlights moved[^]*Problems: That library cannot be edited/);
+  assert.equal(passes()[0].items[0].column, "Method");
+});
+
+test("columns are renamed in every paper of the collection, into a namespace", async () => {
+  await sent();
+  await call("highlights_propose", proposal([both[0]], { paper: "1/PAPER333" }));
+  open.pdf.annotations.push({ key: "OWN22222", annotationText: "Mine", getTags: () => [{ tag: "Method" }] });
+  const all = () => [open, second].flatMap((p) => p.pdf.annotations);
+  const colours = all().map((a) => a.annotationColor);
+  const columns = [
+    { from: "Method", to: "Structure:Method" },
+    { from: "Findings", to: "Themes:Findings: main" },
+  ];
+  const before = JSON.stringify(all().map(tagsOf)) + JSON.stringify([...globalThis.__prefs]);
+  const check = await rename(columns, { only_check: true });
+  assert.match(check, /^Checked only, nothing was changed\.\n- Method to Structure:Method: 2 highlights would move, in 2 papers\./);
+  assert.equal(JSON.stringify(all().map(tagsOf)) + JSON.stringify([...globalThis.__prefs]), before);
+
+  const answer = await rename(columns);
+  assert.match(answer, /^- Method to Structure:Method: 2 highlights moved, in 2 papers\. 1 left in Method/);
+  assert.match(answer, /Themes:Findings: main: 1 highlight moved, in 1 paper\.\n/);
+  assert.match(answer, /Not among the researcher's namespaces so far: Structure, Themes\./);
+  assert.deepEqual(all().map(tagsOf), [["Structure:Method"], ["Themes:Findings: main"], ["Method"], ["Structure:Method"]]);
+  assert.deepEqual(all().map((a) => a.annotationColor), colours);
+  const [run] = passes();
+  assert.deepEqual(run.columns, ["Structure:Method", "Themes:Findings: main"]);
+  assert.deepEqual(run.items.map((i) => i.column), run.columns);
+  assert.equal(passes("PDFER333")[0].items[0].column, "Structure:Method");
+});
+
+test("proposals not in the PDF yet follow a renamed column, and one changed by the person does not", async () => {
+  await call("highlights_propose", proposal([both[0]]));
+  await sent();
+  const [first] = open.pdf.annotations;
+  first.getTags = () => [{ tag: "Theirs" }];
+  await rename([{ from: "Method", to: "Structure:Method" }]);
+  assert.equal(passes()[0].items[0].column, "Structure:Method");
+  assert.equal(passes()[1].items[0].column, "Method");
+  assert.deepEqual(tagsOf(first), ["Theirs"]);
+});
+
+test("names that would send a highlight through two columns are refused", async () => {
+  await sent();
+  await assert.rejects(rename([{ from: "Method", to: "Findings" }, { from: "Findings", to: "Gaps" }]), /two calls/);
+  await assert.rejects(rename([{ from: "Method", to: "A" }, { from: "Method", to: "B" }]), /twice/);
+});
+
+// --- Page numbers ---------------------------------------------------------------------------------
+
+const correct = (more = {}) => call("labels_correct", { paper: "1/PAPER222", ...more });
+/** The same PDF read again, with the numbers printed on its pages: 457 and 458, not 458 and 459. */
+function readAgain(isPrinted = true) {
+  globalThis.__pages[111] = globalThis.__pages[111].map((p, i) => ({ ...p, label: String(457 + i), isPrinted }));
+  M.forgetPages();
+}
+const labelsNow = () => open.pdf.annotations.map((a) => a.annotationPageLabel);
+
+test("highlights a program sent get the numbers printed, and their pass follows", async () => {
+  const [first, other] = await sent();
+  assert.deepEqual(labelsNow(), ["458", "459"]);
+  readAgain();
+  const before = JSON.stringify([open.pdf.annotations, ...globalThis.__prefs]);
+  const { annotationText, annotationComment, annotationColor } = first;
+
+  const check = await correct({ only_check: true });
+  assert.match(check, /^Checked only, nothing was changed\.\n2 highlights would be corrected, 0 right already\./);
+  assert.equal(JSON.stringify([open.pdf.annotations, ...globalThis.__prefs]), before);
+
+  const answer = await correct();
+  assert.match(answer, /^2 highlights corrected, 0 right already\.\n/);
+  assert.ok(answer.includes(`- [${other.key}] on page 2: p. 459 to p. 458`), answer);
+  assert.deepEqual(labelsNow(), ["457", "458"]);
+  assert.deepEqual(passes()[0].items.map((i) => i.found.pageLabel), ["457", "458"]);
+  assert.deepEqual([tagsOf(first), first.annotationColor], [["Method"], annotationColor]);
+  assert.deepEqual([first.annotationText, first.annotationComment], [annotationText, annotationComment]);
+  assert.match(await correct(), /^0 highlights corrected, 2 right already\.$/);
+});
+
+test("the researcher's own page numbers stay, and are listed when they differ", async () => {
+  const [first] = await sent();
+  first.annotationPageLabel = "12";
+  const own = (key, annotationPageLabel, pageIndex) =>
+    open.pdf.annotations.push({
+      key,
+      annotationPageLabel,
+      annotationPosition: pageIndex === null ? "damaged" : JSON.stringify({ pageIndex }),
+      getTags: () => [],
+    });
+  own("OWN22222", "458", 0);
+  own("OWN33333", "458", 1);
+  own("OWN44444", "9", null);
+  readAgain();
+  const answer = await correct();
+  assert.match(answer, /^1 highlight corrected/);
+  assert.ok(answer.includes(`[${first.key}] p. 12 (printed 457), [OWN22222] p. 458 (printed 457).`), answer);
+  assert.doesNotMatch(answer, /OWN33333|OWN44444/);
+  assert.deepEqual(labelsNow(), ["12", "458", "458", "458", "9"]);
+  assert.equal(passes()[0].items[0].found.pageLabel, "458");
+});
+
+test("proposals still waiting get the number printed, and one Zotero refuses keeps its own", async () => {
+  await call("highlights_propose", proposal([both[0]]));
+  readAgain();
+  withoutReview();
+  assert.match(await correct(), /^0 highlights corrected, 0 right already\.$/);
+  assert.equal(passes()[0].items[0].found.pageLabel, "457");
+  globalThis.__prefs.clear();
+  globalThis.__pages[111] = globalThis.__pages[111].map((p, i) => ({ ...p, label: String(458 + i) }));
+  M.forgetPages();
+  const [first] = await sent();
+  readAgain();
+  globalThis.__refuse = first.annotationText;
+  assert.match(await correct(), /^1 highlight corrected[^]*Problems: That library cannot be edited\./);
+  assert.equal(first.annotationPageLabel, "458");
+});
+
+test("no page number changes on a guess, with review on, with the window open, or outside", async () => {
+  await sent();
+  readAgain(false);
+  await assert.rejects(correct(), /cannot be told for sure/);
+  readAgain();
+  globalThis.__window = true;
+  await assert.rejects(correct(), /window is open/);
+  globalThis.__window = false;
+  globalThis.__z.set("mcp-auto-accept", false);
+  await assert.rejects(correct(), /correcting their page numbers is theirs too[^]*Highlight without review/);
+  withoutReview();
+  await assert.rejects(correct({ paper: "1/PAPER444" }), M.ToolError);
+  assert.deepEqual(labelsNow(), ["458", "459"]);
 });

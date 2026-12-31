@@ -41,7 +41,7 @@ export function rangesOf(pages: string): Range[] | null {
 }
 
 /** The numbers a page may be numbered by: alone on a line, or at an end of its first or last line. */
-function candidates(text: string): Set<number> {
+export function candidates(text: string): Set<number> {
   const lines = text
     .split("\n")
     .map((line) => line.trim())

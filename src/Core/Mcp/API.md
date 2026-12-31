@@ -14,7 +14,7 @@ Zotero settings › Ze Notes › **AI programs (MCP)**:
 | Let AI programs connect | **off** | Off closes the port. |
 | Collections allowed | *(none)* | Each one with the collections inside it. What is in the rest of the library is not read. |
 | List whole library | **off** | On: all of My Library can be searched, for the papers' details alone. |
-| Highlight without review | **off** | On: passages go into the PDF as they arrive. |
+| Highlight without review | **off** | On: passages go into the PDF as they arrive, and a program can move those it sent to other columns and correct their page numbers. |
 | Add and organise | **off** | On: references, PDFs and subcollections may be added within the collections allowed, and papers put in them or moved between them. |
 | Correct references | **off** | On: corrections may be proposed for the fields, authors and editors of references in the collections allowed. They wait for your review. |
 | Correct outside these collections | **off** | On: for every paper of My Library too. Needs the two switches Correct references and List whole library. |
@@ -38,8 +38,11 @@ A program that reads a paper may send its text to its AI provider. Allow only wh
 | `paper_details` | Everything filled in for papers, 50 at a time, with or without a PDF: type, people by role, every field, tags, collections; then the corrections waiting for review. |
 | `paper_read` | The text of a paper's PDF, page by page, with the printed page numbers. Warns when the PDF is not numbered as the reference says, as an advance copy may be. |
 | `table_read` | The Ze-Notes table of a collection. |
-| `highlights_read` | A paper's highlights and notes, and what became of earlier proposals. |
+| `highlights_read` | A paper's highlights and notes, with their keys, and what became of earlier proposals. |
 | `highlights_propose` | Sends passages, to review or to highlight at once, as you chose. `only_check` looks for the quotes and sends nothing. |
+| `highlights_move` | Moves highlights a program sent to another column, 60 at a time. |
+| `columns_rename` | Renames columns in all the papers of a collection, for the highlights a program sent. `only_check` counts them and changes nothing. |
+| `labels_correct` | Gives the highlights a program sent the page numbers printed in the PDF. `only_check` lists them and changes nothing. |
 | `item_add` | Adds a reference: from its DOI, ISBN, PMID or arXiv ID, which Zotero looks up, or from its details. |
 | `ris_import` | Adds the references of an RIS file or text, 100 at a time, and gives their keys. `only_check` adds nothing. |
 | `pdf_attach` | Adds a PDF on this computer to a reference that has none. |
@@ -56,6 +59,10 @@ Zotero is in. `paper_details` gives each field on one line and cuts one over 4,0
 at most 60 passages at a time. Each quote is looked for word for word with the reading pass's own
 code (`Reading/locate.ts`); one that is not in the PDF is reported to the program, listed apart in
 the window, and cannot be saved.
+
+A note has a summary and, when you ask for them, a paraphrase and a translation. `parts` adds others
+under names of your choice, such as `[[Keywords]]`: at most three names in a call, the same for all its
+passages, never `Summary`, `Paraphrase` or `Translation`. An empty part is left out.
 
 With **Group columns by namespace** on, `namespace` is put before every column of the call:
 `Study1` makes `Results` the tag `Study1:Results`. A column that has one of your namespaces
@@ -74,6 +81,32 @@ With **Highlight without review** on, the highlights are in the PDF already and 
 where to take some out: tick them and **Delete**, or delete the whole pass with its
 highlights. A highlight of a pass that you deleted, there or in the PDF, is not added again when a
 program proposes the same words. Deleting the whole pass forgets that.
+
+## Other columns
+
+With **Highlight without review** on, `highlights_move` puts highlights in another column and
+`columns_rename` renames whole columns, `Results` to `Study1:Results` for example. At once: the tag
+`from` goes and `to` comes. The words, the comment and the other tags stay. The colour follows the
+column, unless you had changed it. The passes in the Reading pass window follow too.
+
+- **Yours are not moved**: a highlight you made, one from a reading pass of your own, one whose column
+  you changed in Zotero. Nor are notes. They stay in the old column, and `columns_rename` counts the highlights.
+- **Refused while the Reading pass window is open**, which would write the old column back.
+- **The table's settings do not follow**: a renamed column starts with the default place, width and colours.
+- `from` and `to` are whole tags, namespace included. A new namespace is still yours to tick in the settings.
+
+## Page numbers
+
+Zotero guesses the pages' numbers from the first pages of a PDF. When it cannot, it takes those stored
+in the PDF or counts from 1, and an archive's cover sheet then makes all of them wrong by one. Ze-Notes
+reads the numbers printed on the pages instead, when at least half of the pages show them and they agree
+with the pages of the reference. Otherwise Zotero's stay. Reading passes in Ze-Notes do the same.
+
+With **Highlight without review** on, `labels_correct` corrects highlights made before, a paper at a time:
+only those a program sent and whose number you have not changed. Yours are listed when they differ:
+Zotero numbers a new highlight after the one before it, so they may have followed a wrong one. To correct
+one, right-click the highlight, **Edit Page Number**. Refused when the pages do not show their numbers
+clearly, and while the Reading pass window is open.
 
 ## Listing the whole library
 
@@ -167,7 +200,7 @@ page's does, is always refused.
 tools · `library.ts` what is read from Zotero, limited to the allowed collections · `proposals.ts`
 from passages to a pass · `accept.ts` saving a pass without review · `adding.ts` the tools that add ·
 `editing.ts` the tool that proposes corrections · `changes.ts` how they are told · `connect.ts` what each program needs to connect ·
-`status.ts` what is allowed · `printed.ts` the PDF's page numbers against the reference's ·
+`status.ts` what is allowed · `printed.ts` the PDF's page numbers against the reference's · `labelling.ts` highlights' page numbers corrected ·
 `add.ts` adding and moving · `near.ts` which works look alike · `args.ts` what the tools share ·
 `prefs.ts` the settings · `text.ts` cutting long answers · `test/`.
 

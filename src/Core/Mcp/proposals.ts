@@ -12,6 +12,7 @@
 import { fold, locate } from "../Reading/locate";
 import { composeComment } from "../Reading/prompt";
 import type { Proposal } from "../Reading/prompt";
+import type { Part } from "./parts";
 import { newKey, sortIndexOf } from "../Reading/propose";
 import type { KeptItem, KeptRun } from "../Reading/store";
 import type { ReadPage } from "../Reading/text";
@@ -23,6 +24,8 @@ export interface Passage {
   summary: string;
   paraphrase: string;
   translation: string;
+  /** Other parts of the note, under names the researcher asked for (`parts.ts`). */
+  parts?: Part[];
   /** Where the program read it, 1 for the PDF's first page: looked at first, never trusted. */
   page: number | null;
 }
@@ -61,7 +64,11 @@ export function check(passages: Passage[], pages: ReadPage[], highlighted: strin
   const seen = new Set<string>();
   const out: Checked = { items: [], missing: [], outcomes: [] };
   for (const passage of passages) {
-    const proposal: Proposal = { quote: passage.quote, column: passage.column, comment: composeComment(passage) };
+    const proposal: Proposal = {
+      quote: passage.quote,
+      column: passage.column,
+      comment: composeComment(passage, passage.parts),
+    };
     const near = pages.filter((p) => p.pageIndex === (passage.page ?? 0) - 1);
     const located = locate(passage.quote, near) ?? locate(passage.quote, pages);
     if (!located) {
@@ -106,13 +113,16 @@ export function check(passages: Passage[], pages: ReadPage[], highlighted: strin
   return out;
 }
 
+/** After the name of the AI, on every pass that came from an outside program. */
+export const THROUGH_MCP = " (through MCP)";
+
 /** The pass the person will find in the Reading pass window. `ai` is what the program calls itself. */
 export function toRun(
   checked: Checked,
   options: { ai: string; instruction: string; language: string; passages: Passage[]; now?: Date },
 ): KeptRun {
   const date = (options.now ?? new Date()).toISOString();
-  const ai = `${options.ai} (through MCP)`;
+  const ai = `${options.ai}${THROUGH_MCP}`;
   const { instruction } = options;
   const columns = [...new Set(options.passages.map((p) => p.column).filter(Boolean))];
   return {

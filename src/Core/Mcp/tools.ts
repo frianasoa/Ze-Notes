@@ -4,8 +4,9 @@
  * Reading: the collections allowed, their papers, a paper's text, its highlights, the Ze-Notes
  * table. Proposing: quotes to highlight, which become a reading pass. The person reviews it, or has
  * turned on "Highlight without review", and it is saved at once (`accept.ts`). Those that add
- * references and PDFs are in `adding.ts`, the one that proposes corrections in `editing.ts`. None
- * here changes or deletes anything in the Zotero library; `test/mcp.test.mjs` holds that list.
+ * references and PDFs are in `adding.ts`, the one that proposes corrections in `editing.ts`, those that
+ * put highlights a program sent in another column in `moving.ts`, the one that corrects their page numbers in
+ * `labelling.ts`. None here changes or deletes anything in the Zotero library; `test/mcp.test.mjs` holds that list.
  */
 import { buildMatrix } from "../Bridge/matrix";
 import type { MatrixCell } from "../Bridge/matrix";
@@ -18,7 +19,10 @@ import { acceptRun } from "./accept";
 import { COLLECTION, page, PAPER, plural, schema, START, text, whole } from "./args";
 import type { Args } from "./args";
 import { linesOf } from "./changes";
+import { labellingTools } from "./labelling";
 import * as Library from "./library";
+import { movingTools } from "./moving";
+import { checkNames, MAX_PARTS, partsFrom } from "./parts";
 import { McpPrefs } from "./prefs";
 import { warningOf } from "./printed";
 import { check, toRun } from "./proposals";
@@ -36,6 +40,8 @@ const MAX_COMMENT = 3000;
 export const INSTRUCTIONS = `Ze-Notes is a Zotero plugin for literature reviews: a table with a paper per row and a theme per column, filled by the researcher's highlights and notes (a highlight's tag is its column).
 You can read the papers in the collections the researcher allowed, and propose passages to highlight in the PDFs. The researcher either reviews what you propose first, or has it highlighted at once: the answer to highlights_propose says which, and how many. Report what it says, never more.
 Usual order: collections_list, papers_list, table_read (to reuse the columns there), paper_read, highlights_propose. Later, highlights_read tells which proposals are in the PDF and which the researcher deleted.
+When the columns change during the work, highlights_move puts highlights you proposed in another one, and columns_rename renames whole columns: only as the researcher asked. Their own highlights are theirs to move.
+Page numbers are those printed on the pages when these show them clearly, else what Zotero's reader says, which can be wrong: compare with the page before citing one. labels_correct puts right those of highlights you proposed.
 paper_details gives a paper's bibliographic record, also when it has no PDF.
 status says what the researcher allows: call it before planning work that adds or corrects.
 A quote must be copied exactly from paper_read. Ze-Notes looks for it word for word in the PDF and refuses it otherwise.
@@ -164,7 +170,7 @@ async function highlightsRead(args: Args): Promise<string> {
     const tags = a.getTags().map((t: any) => t.tag);
     entries.push(
       [
-        `- ${a.annotationType}, p. ${a.annotationPageLabel || "?"}, column: ${tags.join(", ") || "none"}`,
+        `- ${a.annotationType} [${a.key}], p. ${a.annotationPageLabel || "?"}, column: ${tags.join(", ") || "none"}`,
         a.annotationText ? `  “${String(a.annotationText)}”` : "",
         a.annotationComment ? `  Comment: ${String(a.annotationComment).replace(/\s*\n\s*/g, " / ")}` : "",
       ]
@@ -239,7 +245,7 @@ function passagesFrom(raw: unknown): Passage[] {
   if (!Array.isArray(raw) || raw.length === 0)
     throw new ToolError("passages must be a list with at least one passage.");
   if (raw.length > MAX_PASSAGES) throw new ToolError(`At most ${MAX_PASSAGES} passages at a time.`);
-  return raw.map((entry: unknown, i) => {
+  const passages = raw.map((entry: unknown, i): Passage => {
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
       throw new ToolError(`Passage ${i + 1} is not an object.`);
     }
@@ -251,12 +257,15 @@ function passagesFrom(raw: unknown): Passage[] {
         summary: text(e, "summary", MAX_COMMENT),
         paraphrase: text(e, "paraphrase", MAX_COMMENT),
         translation: text(e, "translation", MAX_COMMENT),
+        parts: partsFrom(e["parts"]),
         page: e["page"] === undefined || e["page"] === null ? null : whole(e, "page", 1),
       };
     } catch (error) {
       throw new ToolError(`Passage ${i + 1}: ${(error as Error).message}`);
     }
   });
+  checkNames(passages);
+  return passages;
 }
 
 function outcomeLine(outcome: Outcome, i: number): string {
@@ -448,7 +457,7 @@ export function createTools(notify: Notify): Tool[] {
       name: "highlights_read",
       title: "Read a paper's highlights",
       description:
-        "What is highlighted in a paper's PDF, with columns and comments, and its reading passes: which proposals are in the PDF, which are not accepted so far, and which the researcher deleted.",
+        "What is highlighted in a paper's PDF, with each highlight's key in brackets, its columns and its comment, and its reading passes: which proposals are in the PDF, which are not accepted so far, and which the researcher deleted.",
       inputSchema: schema({ paper: PAPER, start: START }, ["paper"]),
       readOnly: true,
       run: highlightsRead,
@@ -491,6 +500,19 @@ export function createTools(notify: Notify): Tool[] {
                 },
                 paraphrase: { type: "string", description: "Only when asked for: the quote in plain words." },
                 translation: { type: "string", description: "Only when asked for: the quote translated." },
+                parts: {
+                  type: "array",
+                  maxItems: MAX_PARTS,
+                  description:
+                    "Only when the researcher asked for it: other parts of the note, each under its own small title, such as Keywords. The same names for every passage, at most 3 in a call. Leave a part out where it has nothing to say.",
+                  items: schema(
+                    {
+                      name: { type: "string", description: "The title, in the researcher's words, without brackets." },
+                      text: { type: "string", description: "What goes under it, 1000 characters at most." },
+                    },
+                    ["name", "text"],
+                  ),
+                },
                 page: {
                   type: "integer",
                   minimum: 1,
@@ -516,5 +538,7 @@ export function createTools(notify: Notify): Tool[] {
       readOnly: false,
       run: (args) => highlightsPropose(args, notify),
     },
+    ...movingTools(inTurn),
+    ...labellingTools(inTurn),
   ];
 }

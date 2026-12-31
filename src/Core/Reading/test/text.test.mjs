@@ -48,3 +48,24 @@ test("labels that never come leave the pages their numbers", async () => {
 test("a reader without that signal is read as before", async () => {
   assert.deepEqual(await labelsOf(readerWith(["iv", "v"]).reader), ["iv", "v"]);
 });
+
+test("the number printed on the pages is taken when the reader's is wrong, with the reference's pages", async () => {
+  // A cover sheet, then pages 83 and 84, which the reader calls 84 and 85.
+  const { view, reader } = readerWith(["83", "84", "85"]);
+  const words = ["Cover", "83", "84"];
+  const page = (n) => ({
+    getTextContent: async () => ({ items: [{ str: words[n - 1], transform: [9, 0, 0, 9, 72, 700], width: 20, height: 9 }] }),
+    view: [0, 0, 595, 842],
+  });
+  Object.assign(view._iframeWindow.PDFViewerApplication.pdfDocument, { numPages: 3, getPage: async (n) => page(n) });
+  reader.itemID = 7;
+  let recorded = "83-84";
+  const parentItem = { getField: (field) => (field === "pages" ? recorded : "") };
+  globalThis.Zotero = { Items: { get: (id) => (id === 7 ? { parentItem } : null) } };
+  assert.deepEqual(await labelsOf(reader), ["-", "83", "84"]);
+  // A PDF on its own, or a reference without its pages: nothing to go by.
+  recorded = "";
+  assert.deepEqual(await labelsOf(reader), ["83", "84", "85"]);
+  globalThis.Zotero.Items.get = () => ({});
+  assert.deepEqual(await labelsOf(reader), ["83", "84", "85"]);
+});

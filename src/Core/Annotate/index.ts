@@ -49,9 +49,7 @@ function newKey(): string {
   return (Zotero.Utilities as any).generateObjectKey();
 }
 
-export type SlotResult =
-  | { key: string; created: boolean; dateModified: string }
-  | { error: string; message: string };
+export type SlotResult = { key: string; created: boolean; dateModified: string } | { error: string; message: string };
 
 class Refused extends Error {
   constructor(
@@ -263,15 +261,15 @@ const failed = (e: unknown): EditResult =>
     : { ok: false, error: "save_failed", message: String((e as Error)?.message ?? e) };
 
 /**
- * Changes a saved highlight: its comment, its colour, and one tag for another (the column it moves
- * from and the one it moves to). Only those: the quoted words and the place on the page are the
+ * Changes a saved highlight: its comment, its colour, its page's label, and one tag for another (the column it
+ * moves from and the one it moves to). Only those: the quoted words and the place on the page are the
  * paper's and stay as they are, and tags the highlight has besides are left alone.
  */
 export async function editAnnotation(
   libraryID: number,
   attachmentKey: string,
   key: string,
-  change: { comment?: string; color?: string; fromTag?: string; toTag?: string },
+  change: { comment?: string; color?: string; pageLabel?: string; fromTag?: string; toTag?: string },
 ): Promise<EditResult> {
   try {
     const annotation = annotationOn(libraryID, attachmentKey, key);
@@ -283,6 +281,11 @@ export async function editAnnotation(
     if (change.comment !== undefined) {
       if (change.comment.length > MAX_TEXT) refuse("too_long", `comment is over ${MAX_TEXT} characters`);
       annotation.annotationComment = change.comment;
+    }
+    if (change.pageLabel !== undefined) {
+      if (change.pageLabel.length > MAX_PAGE_LABEL)
+        refuse("too_long", `pageLabel is over ${MAX_PAGE_LABEL} characters`);
+      annotation.annotationPageLabel = change.pageLabel;
     }
     if (change.fromTag !== change.toTag) {
       if (change.fromTag) annotation.removeTag(change.fromTag);

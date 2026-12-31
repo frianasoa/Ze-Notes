@@ -1,0 +1,14 @@
+Version 2.1.0: added parts in notes, moving highlights, printed page numbers
+
+Reading passes:
+- Page numbers printed on the pages are used when a cover sheet makes
+  Zotero's wrong
+
+AI programs (MCP):
+- Up to three parts of the person's choice in a note, such as Keywords
+- Highlights a program sent can be moved to another column, and columns
+  renamed in a collection
+- Page numbers of highlights sent before can be corrected
+
+Documentation:
+- Guides and API.md follow these changes

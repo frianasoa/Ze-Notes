@@ -39,7 +39,7 @@ let making: Promise<string> | null = null;
 export const McpPrefs = {
   enabled: (): boolean => isOn(PREF.enabled),
 
-  /** Whether passages are highlighted as they arrive, instead of waiting for a review. */
+  /** Whether passages are highlighted as they arrive, instead of waiting for a review, and may be moved or renumbered later. */
   autoAccept: (): boolean => isOn(PREF.autoAccept),
 
   /** Whether the collections allowed may be added to and sorted. */

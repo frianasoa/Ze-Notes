@@ -38,14 +38,19 @@ export const DEFAULT_COMMENT_OPTIONS: CommentOptions = { language: "English", pa
 /**
  * A comment in Ze-Notes' parts, the way its reader menu and its table read them
  * (`Utils.splitcomment`): each `[[Title]]` starts a part, drawn as its own box. Empty parts are
- * left out, so a quote already in the writing language has no translation box.
+ * left out, so a quote already in the writing language has no translation box. `more` holds parts
+ * under other names, which come last.
  */
-export function composeComment(parts: { summary?: string; paraphrase?: string; translation?: string }): string {
+export function composeComment(
+  parts: { summary?: string; paraphrase?: string; translation?: string },
+  more: Array<{ name: string; text: string }> = [],
+): string {
   return (
     [
       ["Summary", parts.summary],
       ["Paraphrase", parts.paraphrase],
       ["Translation", parts.translation],
+      ...more.map(({ name, text }) => [name, text]),
     ] as Array<[string, string | undefined]>
   )
     .filter(([, text]) => typeof text === "string" && text.trim() !== "")
